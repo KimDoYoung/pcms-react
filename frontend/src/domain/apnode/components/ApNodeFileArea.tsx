@@ -25,7 +25,7 @@
  * (입력 필드에 포커스가 있을 때는 동작하지 않음).
  */
 import { useEffect, useState } from 'react'
-import { Download, Eye, Folder, Globe, Link, Pencil, Trash2, Upload } from 'lucide-react'
+import { Download, Eye, Folder, Globe, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
 import { copyTextToClipboard, formatDate, formatFileSize } from '@/lib/utils'
 import { useMessage } from '@/shared/hooks/useMessage'
 import type { ApNode } from '../types/apnode'
@@ -268,14 +268,14 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
               />
             </div>
             {item.isPublic && (
-              <div className="absolute top-2 left-8 z-10">
+              <div className="absolute top-2 left-8 z-10 opacity-100 group-hover:opacity-0 group-hover:pointer-events-none transition-opacity">
                 <button
                   type="button"
                   className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-xs hover:bg-emerald-200 transition-colors cursor-pointer"
                   title="공개 링크 복사"
                   onClick={(e) => { e.stopPropagation(); onCopyPublicLink(item) }}
                 >
-                  <Link className="w-2.5 h-2.5" />
+                  <Paperclip className="w-2.5 h-2.5" />
                   공개
                 </button>
               </div>
@@ -314,7 +314,7 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
                   }`}
                   title={item.isPublic ? '공개 링크 복사' : '공개 링크 설정'}
                 >
-                  {item.isPublic ? <Link className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                  {item.isPublic ? <Paperclip className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                 </button>
               )}
               {(item.nodeType === 'F' || item.nodeType === 'L') && (
@@ -438,10 +438,10 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
                       <button
                         type="button"
                         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0 shadow-xs hover:bg-emerald-200 transition-colors cursor-pointer"
-                        title="공개 링크 복사"
-                        onClick={(e) => { e.stopPropagation(); onCopyPublicLink(item) }}
+                        title="공개 링크 설정 관리"
+                        onClick={(e) => { e.stopPropagation(); onPublicShare?.(item) }}
                       >
-                        <Link className="w-2.5 h-2.5" />
+                        <Paperclip className="w-2.5 h-2.5" />
                         공개
                       </button>
                     )}
@@ -479,7 +479,7 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
                           }`}
                           title={item.isPublic ? '공개 링크 복사' : '공개 링크 설정'}
                         >
-                          {item.isPublic ? <Link className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                          {item.isPublic ? <Paperclip className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                         </button>
                       )}
                       {(item.nodeType === 'F' || item.nodeType === 'L') && (

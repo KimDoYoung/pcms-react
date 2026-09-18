@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { ToggleGroup, ToggleGroupItem } from '@/shared/components/ui/toggle-group'
 import ApNodeSidebar from '@/domain/apnode/components/ApNodeSidebar'
 import ApNodeContextMenu from '@/domain/apnode/components/ApNodeContextMenu'
 import ApNodeModals from '@/domain/apnode/components/ApNodeModals'
@@ -37,6 +38,7 @@ export default function ApNodePage() {
   const [sidebarWidth, setSidebarWidth] = useState(240)
 
   const [filterText, setFilterText] = useState('')
+  const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all')
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchMode, setSearchMode] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -81,9 +83,9 @@ export default function ApNodePage() {
   // ── 데이터 ──
   const { currentItems, breadcrumb, ancestorIds, isLoading, rootDirs } = useApNodeData(currentFolderId)
 
-  const displayItems = filterText.trim()
-    ? currentItems.filter((n) => n.name.toLowerCase().includes(filterText.toLowerCase()))
-    : currentItems
+  const displayItems = currentItems
+    .filter((n) => (publicFilter === 'all' ? true : publicFilter === 'public' ? !!n.isPublic : !n.isPublic))
+    .filter((n) => (filterText.trim() ? n.name.toLowerCase().includes(filterText.toLowerCase()) : true))
 
   const { data: searchResults = [], isFetching: isSearching } = useQuery({
     queryKey: ['apnode-search', searchQuery],
@@ -360,6 +362,18 @@ export default function ApNodePage() {
                 {selectedIds.size}개 선택됨
               </label>
             )}
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={publicFilter}
+              onValueChange={(v) => { if (v) setPublicFilter(v as 'all' | 'public' | 'private') }}
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="all" className="text-xs h-7 px-2.5">전체</ToggleGroupItem>
+              <ToggleGroupItem value="public" className="text-xs h-7 px-2.5">공개</ToggleGroupItem>
+              <ToggleGroupItem value="private" className="text-xs h-7 px-2.5">비공개</ToggleGroupItem>
+            </ToggleGroup>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
               <input

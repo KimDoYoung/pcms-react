@@ -26,7 +26,7 @@ import {
   Code,
   Loader2,
 } from 'lucide-react'
-import { apiClient, getApiFullBaseUrl } from '@/lib/apiClient'
+import { apiClient } from '@/lib/apiClient'
 import { copyTextToClipboard, formatFileSize } from '@/lib/utils'
 import { useMessage } from '@/shared/hooks/useMessage'
 import {
