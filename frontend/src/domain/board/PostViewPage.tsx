@@ -1,6 +1,19 @@
+/**
+ * 1. 목적(용도):
+ *    특정 게시글의 상세 정보(제목, 작성자, 작성일, 조회수, 공개여부, 본문, 첨부파일)를 조회하고,
+ *    수정, 삭제, PDF 저장, 링크 복사 및 이전 검색 조건이 보존된 목록 복귀 기능을 제공하는 페이지.
+ *
+ * 2. 사용법:
+ *    React Router 라우트로 연결:
+ *    <Route path="/posts/:id" element={<PostViewPage />} />
+ *
+ * 3. props:
+ *    없음 (라우트 페이지 컴포넌트)
+ */
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTabParams } from '@/shared/layout/useTabParams'
+import { useTabReturnPath } from '@/shared/layout/useTabReturnPath'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/apiClient'
 import Toolbar from '@/shared/layout/Toolbar'
@@ -22,24 +35,32 @@ export default function PostViewPage() {
   const { showMessage } = useMessage()
   const [isExportingPdf, setIsExportingPdf] = useState(false)
 
-  // boardId는 list → view 내비게이션 state 또는 query param에서 읽음
-  const stateboardId = (location.state as { boardId?: number } | null)?.boardId
+  // boardId 및 이전 검색 조건(backSearch)은 list → view 내비게이션 state 또는 query param에서 읽음
+  const locationState = location.state as { boardId?: number; backSearch?: string } | null
+  const stateboardId = locationState?.boardId
+  const stateBackSearch = locationState?.backSearch
   const paramBoardId = new URLSearchParams(location.search).get('boardId')
   const boardIdHint = stateboardId ?? (paramBoardId ? Number(paramBoardId) : null)
 
   const { data: post, isLoading, isError } = useQuery<PostDto>({
     queryKey: ['post', id],
     queryFn: async () => {
-      // boardId가 없으면 boards 목록에서 모든 boardId를 시도할 수 없으므로
-      // post.boardId를 먼저 알아야 한다. boardIdHint 사용.
       const bId = boardIdHint ?? 0
       return apiClient.get<PostDto>(`/boards/${bId}/posts/${id}`)
     },
-    enabled: !!id,
+    enabled: !!id && id !== 'undefined',
   })
 
   // 실제 boardId는 포스트 로드 후 post.boardId 사용
   const boardId = post?.boardId ?? boardIdHint
+  const tabReturnPath = useTabReturnPath(boardId ? `/posts?boardId=${boardId}` : '/posts')
+  const listPath = stateBackSearch
+    ? `/posts${stateBackSearch}`
+    : tabReturnPath && tabReturnPath !== '/posts'
+    ? tabReturnPath
+    : boardId
+    ? `/posts?boardId=${boardId}`
+    : '/posts'
 
   const { data: board } = useQuery<BoardDto>({
     queryKey: ['board', boardId],
@@ -80,7 +101,7 @@ export default function PostViewPage() {
     try {
       await apiClient.delete(`/boards/${boardId}/posts/${post.id}`)
       queryClient.invalidateQueries({ queryKey: ['posts'] })
-      navigate(-1)
+      navigate(listPath)
     } catch {
       showMessage('삭제 중 오류가 발생했습니다.', 'error')
     }
@@ -94,6 +115,10 @@ export default function PostViewPage() {
   }
 
   const contentType = board?.contentType ?? 'html'
+  const editState = {
+    boardId,
+    backSearch: stateBackSearch ?? (listPath.includes('?') ? listPath.slice(listPath.indexOf('?')) : undefined),
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -134,9 +159,9 @@ export default function PostViewPage() {
             <ButtonsOfView
               onPdf={handleExportPdf}
               pdfLoading={isExportingPdf}
-              onEdit={() => navigate(`/posts/${post.id}/edit`, { state: { boardId } })}
+              onEdit={() => navigate(`/posts/${post.id}/edit`, { state: editState })}
               onDelete={handleDelete}
-              onList={() => navigate(`/posts?boardId=${boardId}`)}
+              onList={() => navigate(listPath)}
             />
           </div>
         </div>
@@ -157,9 +182,9 @@ export default function PostViewPage() {
         <ButtonsOfView
           onPdf={handleExportPdf}
           pdfLoading={isExportingPdf}
-          onEdit={() => navigate(`/posts/${post.id}/edit`, { state: { boardId } })}
+          onEdit={() => navigate(`/posts/${post.id}/edit`, { state: editState })}
           onDelete={handleDelete}
-          onList={() => navigate(`/posts?boardId=${boardId}`)}
+          onList={() => navigate(listPath)}
         />
       </main>
     </div>

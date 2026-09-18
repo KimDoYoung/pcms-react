@@ -20,7 +20,14 @@ import { Video, Music, Youtube, UploadCloud, AlertCircle, Sparkles, Search } fro
 import { apiClient } from '@/lib/apiClient'
 import { formatFileSize } from '@/lib/utils'
 import { extractYouTubeId } from '@/lib/youtube'
-import { type MediaFile, type StickerFile, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
+import {
+  type MediaFile,
+  type StickerFile,
+  mediaDownloadUrl,
+  mediaLabel,
+  parseTags,
+  normalizeTags,
+} from '@/lib/mediaFile'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
@@ -86,7 +93,9 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const ytId = extractYouTubeId(ytUrl)
 
   const filteredStickers = selectedStickerTag
-    ? stickers.filter((item) => item.tag && item.tag.toLowerCase().includes(selectedStickerTag.toLowerCase()))
+    ? stickers.filter((item) =>
+        parseTags(item.tag).some((t) => t.toLowerCase() === selectedStickerTag.toLowerCase()),
+      )
     : stickers
 
   function switchTab(next: Tab) {
@@ -117,8 +126,9 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
       for (let i = 0; i < files.length; i++) {
         formData.append('files', files[i])
       }
-      if (uploadStickerTag.trim()) {
-        formData.append('tag', uploadStickerTag.trim())
+      const normalized = normalizeTags(uploadStickerTag)
+      if (normalized) {
+        formData.append('tag', normalized)
       }
       await apiClient.post('/files/stickers', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -269,10 +279,10 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
                 <div className="flex items-center gap-1.5 w-full sm:w-auto">
                   <Input
-                    placeholder="태그 (예: 주식)"
+                    placeholder="태그 (예: 감정, 기쁨)"
                     value={uploadStickerTag}
                     onChange={(e) => setUploadStickerTag(e.target.value)}
-                    className="h-7 text-xs w-28 bg-white"
+                    className="h-7 text-xs w-32 bg-white"
                   />
                   <input
                     ref={stickerFileInputRef}
@@ -402,10 +412,14 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                     <p className="text-xs font-semibold text-gray-800 truncate">{selectedSticker.orgFileName}</p>
                     <div className="flex items-center gap-2 text-[10px] text-gray-500 mt-0.5">
                       <span>{formatFileSize(selectedSticker.fileSize)}</span>
-                      {selectedSticker.tag && (
-                        <span className="text-indigo-600 font-medium bg-indigo-100/70 px-1 rounded">
-                          #{selectedSticker.tag}
-                        </span>
+                      {parseTags(selectedSticker.tag).length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {parseTags(selectedSticker.tag).map((t) => (
+                            <span key={t} className="text-indigo-600 font-medium bg-indigo-100/70 px-1 rounded">
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
                       )}
                       <span className="text-slate-400">|</span>
                       <span className="text-indigo-700 font-medium">

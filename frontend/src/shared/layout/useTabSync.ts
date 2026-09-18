@@ -39,10 +39,12 @@ export function useTabSync() {
     if (isInTabNavigation) {
       const activeTab = currentTabs.find(t => t.id === currentActiveTabId)
       if (activeTab) {
+        const isBaseTabPath = pathname === currentActiveTabId
         updateTab(currentActiveTabId, { 
           path: pathname, 
           params: found.params,
-          label: found.label
+          label: found.label,
+          ...(isBaseTabPath ? { search } : {})
         })
       }
       return

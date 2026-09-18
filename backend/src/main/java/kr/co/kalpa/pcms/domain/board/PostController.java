@@ -50,7 +50,7 @@ public class PostController {
     }
 
     @PutMapping(value = "/{postsId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Map<String, String>> modify(
+    public ResponseEntity<Map<String, Object>> modify(
             @PathVariable Long boardId,
             @PathVariable Long postsId,
             @RequestPart("post") @Valid PostDto postDto,
@@ -59,7 +59,7 @@ public class PostController {
         postDto.setBoardId(boardId);
         postDto.setId(postsId);
         postService.modify(postDto, files);
-        return ResponseEntity.ok(Map.of("result", "success"));
+        return ResponseEntity.ok(Map.of("result", "success", "id", postsId));
     }
 
     @DeleteMapping("/{postsId}")

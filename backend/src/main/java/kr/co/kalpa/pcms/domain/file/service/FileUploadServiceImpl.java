@@ -17,12 +17,16 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -216,7 +220,7 @@ public class FileUploadServiceImpl implements FileUploadService {
                     .fileSize(file.getSize())
                     .mimeType(mimeType)
                     .fileCategory("STICKER")
-                    .tag(StringUtils.hasText(tag) ? tag.trim() : null)
+                    .tag(normalizeTag(tag))
                     .build();
             fileMapper.insertFile(cmsFile);
             log.debug("sticker saved: {}/{}", folderPath, physicalFileName);
@@ -224,6 +228,17 @@ public class FileUploadServiceImpl implements FileUploadService {
         } catch (IOException e) {
             throw new UncheckedIOException("스티커 파일 저장 실패: " + orgName, e);
         }
+    }
+
+    private String normalizeTag(String tag) {
+        if (!StringUtils.hasText(tag)) {
+            return null;
+        }
+        Set<String> uniqueTags = Arrays.stream(tag.split(","))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return uniqueTags.isEmpty() ? null : String.join(", ", uniqueTags);
     }
 
     @Override
@@ -252,13 +267,13 @@ public class FileUploadServiceImpl implements FileUploadService {
 
     @Override
     public void updateStickerTag(Long fileId, String tag) {
-        fileMapper.updateFileTag(fileId, StringUtils.hasText(tag) ? tag.trim() : null);
+        fileMapper.updateFileTag(fileId, normalizeTag(tag));
     }
 
     @Override
     public void updateStickerTags(List<Long> fileIds, String tag) {
         if (fileIds == null || fileIds.isEmpty()) return;
-        fileMapper.updateFilesTag(fileIds, StringUtils.hasText(tag) ? tag.trim() : null);
+        fileMapper.updateFilesTag(fileIds, normalizeTag(tag));
     }
 
     @Override
