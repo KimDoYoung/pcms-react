@@ -6,6 +6,7 @@ import kr.co.kalpa.pcms.domain.file.dto.AttachmentDto;
 import kr.co.kalpa.pcms.common.config.FileProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -253,6 +254,85 @@ public class FileUploadServiceImpl implements FileUploadService {
             }
         }
         return savedList;
+    }
+
+    @Override
+    public CmsFile importStickerFromUrl(String imageUrl, String title, String tag) {
+        if (!StringUtils.hasText(imageUrl)) {
+            throw new IllegalArgumentException("이미지 URL이 비어있습니다.");
+        }
+
+        try {
+            log.info("외부 스티커 이미지 다운로드 시작: {}", imageUrl);
+            org.jsoup.Connection.Response response = Jsoup.connect(imageUrl)
+                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+                    .header("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
+                    .referrer("https://www.bing.com/")
+                    .ignoreContentType(true)
+                    .maxBodySize(30 * 1024 * 1024)
+                    .timeout(10000)
+                    .execute();
+
+            byte[] bytes = response.bodyAsBytes();
+            if (bytes == null || bytes.length == 0) {
+                throw new IllegalArgumentException("다운로드된 이미지 데이터가 비어있습니다.");
+            }
+
+            String contentType = response.contentType();
+            String ext = guessExtensionFromUrlAndContentType(imageUrl, contentType);
+
+            String safeTitle = StringUtils.hasText(title) ? title.trim().replaceAll("[\\\\/:*?\"<>|]", "_") : "web_sticker";
+            if (safeTitle.length() > 50) {
+                safeTitle = safeTitle.substring(0, 50);
+            }
+            String orgFileName = safeTitle + "." + ext;
+
+            String physicalFileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+            String folderPath = dailyFolderPath();
+            Path dir = Paths.get(fileProperties.getUpload().getAttachFilesDir(), folderPath);
+            Files.createDirectories(dir);
+            Files.write(dir.resolve(physicalFileName), bytes);
+
+            CmsFile cmsFile = CmsFile.builder()
+                    .savedFolder(folderPath)
+                    .orgFileName(orgFileName)
+                    .physicalFileName(physicalFileName)
+                    .fileSize((long) bytes.length)
+                    .mimeType(contentType != null ? contentType : "image/" + ext)
+                    .fileCategory("STICKER")
+                    .tag(normalizeTag(tag))
+                    .build();
+            fileMapper.insertFile(cmsFile);
+
+            log.info("외부 스티커 다운로드 저장 완료: id={}, folder={}/{}, size={}",
+                    cmsFile.getFileId(), folderPath, physicalFileName, bytes.length);
+            return cmsFile;
+        } catch (Exception e) {
+            log.error("외부 스티커 다운로드 실패: url={}, error={}", imageUrl, e.getMessage());
+            throw new RuntimeException("외부 스티커 이미지를 다운로드하지 못했습니다: " + e.getMessage(), e);
+        }
+    }
+
+    private String guessExtensionFromUrlAndContentType(String url, String contentType) {
+        if (contentType != null) {
+            String ct = contentType.toLowerCase();
+            if (ct.contains("image/png")) return "png";
+            if (ct.contains("image/jpeg") || ct.contains("image/jpg")) return "jpg";
+            if (ct.contains("image/webp")) return "webp";
+            if (ct.contains("image/gif")) return "gif";
+            if (ct.contains("image/svg")) return "svg";
+        }
+        if (url != null) {
+            String lower = url.toLowerCase();
+            int q = lower.indexOf('?');
+            String path = q > 0 ? lower.substring(0, q) : lower;
+            if (path.endsWith(".png")) return "png";
+            if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "jpg";
+            if (path.endsWith(".webp")) return "webp";
+            if (path.endsWith(".gif")) return "gif";
+            if (path.endsWith(".svg")) return "svg";
+        }
+        return "png";
     }
 
     @Override

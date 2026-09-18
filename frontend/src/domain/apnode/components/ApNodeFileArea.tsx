@@ -1,5 +1,5 @@
 /**
- * 목적: ApNode 파일/폴더 목록 영역 (썸네일/큰 썸네일/리스트 뷰 + 드래그 앤 드롭)
+ * 목적: ApNode 파일/폴더 목록 영역 (썸네일/큰 썸네일/리스트 뷰 + 드래그 앤 드롭 + 단축키)
  * 사용법: ApNodePage 의 메인 콘텐츠 영역으로 사용. viewMode에 따라 썸네일/큰 썸네일/리스트 전환
  * props:
  *   - currentItems: 현재 폴더의 노드 목록
@@ -14,15 +14,22 @@
  *   - onSelectAll: 전체 선택 토글
  *   - onSetSelectedIds: 선택 상태 업데이트 (그리드/리스트 체크박스 공통)
  *   - onRename/onView/onDownload/onDelete: 아이템 액션 콜백
+ *   - onPublicShare: 아이템의 공개 링크 관리 모달 열기 콜백
  *
- * 마우스로 항목을 호버한 상태에서 스페이스바를 누르면 해당 항목의 선택/해제가 토글된다
+ * 마우스로 항목을 호버한 상태에서의 단축키 동작:
+ *   - Space: 해당 항목 선택/해제 토글
+ *   - r: 이름 변경 (Rename)
+ *   - v: 파일 보기 (View)
+ *   - d: 다운로드 (Download)
+ *   - Delete: 삭제 (Delete)
  * (입력 필드에 포커스가 있을 때는 동작하지 않음).
  */
 import { useEffect, useState } from 'react'
-import { Download, Eye, Folder, Pencil, Trash2, Upload } from 'lucide-react'
-import { formatDate, formatFileSize } from '@/lib/utils'
+import { Download, Eye, Folder, Globe, Link, Pencil, Trash2, Upload } from 'lucide-react'
+import { copyTextToClipboard, formatDate, formatFileSize } from '@/lib/utils'
+import { useMessage } from '@/shared/hooks/useMessage'
 import type { ApNode } from '../types/apnode'
-import { canView, getNodeIcon, isImage } from '../utils/apNodeUtils'
+import { canView, getNodeIcon, getPublicFileUrl, isImage } from '../utils/apNodeUtils'
 
 interface ApNodeFileAreaProps {
   currentItems: ApNode[]
@@ -44,6 +51,7 @@ interface ApNodeFileAreaProps {
   onView: (node: ApNode) => void
   onDownload: (node: ApNode) => void
   onDelete: (node: ApNode) => void
+  onPublicShare?: (node: ApNode) => void
 }
 
 export default function ApNodeFileArea({
@@ -66,25 +74,63 @@ export default function ApNodeFileArea({
   onView,
   onDownload,
   onDelete,
+  onPublicShare,
 }: ApNodeFileAreaProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const { showMessage } = useMessage()
+
+  async function handleCopyPublicLink(node: ApNode) {
+    const url = getPublicFileUrl(node)
+    if (!url) {
+      showMessage('공개 링크 URL을 찾을 수 없습니다.', 'error')
+      return
+    }
+    try {
+      await copyTextToClipboard(url)
+      showMessage('공개 링크가 클립보드에 복사되었습니다.', 'success')
+    } catch {
+      showMessage('클립보드 복사에 실패했습니다.', 'error')
+    }
+  }
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.code !== 'Space' || !hoveredId) return
+      if (!hoveredId) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
-      e.preventDefault()
-      onSetSelectedIds((prev) => {
-        const next = new Set(prev)
-        if (next.has(hoveredId)) next.delete(hoveredId)
-        else next.add(hoveredId)
-        return next
-      })
+
+      const hoveredItem = currentItems.find((i) => i.id === hoveredId)
+      if (!hoveredItem) return
+
+      if (e.code === 'Space') {
+        e.preventDefault()
+        onSetSelectedIds((prev) => {
+          const next = new Set(prev)
+          if (next.has(hoveredId)) next.delete(hoveredId)
+          else next.add(hoveredId)
+          return next
+        })
+      } else if (e.code === 'KeyR' || e.key.toLowerCase() === 'r') {
+        e.preventDefault()
+        onRename(hoveredItem)
+      } else if (e.code === 'KeyV' || e.key.toLowerCase() === 'v') {
+        if (canView(hoveredItem)) {
+          e.preventDefault()
+          onView(hoveredItem)
+        }
+      } else if (e.code === 'KeyD' || e.key.toLowerCase() === 'd') {
+        if (hoveredItem.nodeType === 'F' || hoveredItem.nodeType === 'L') {
+          e.preventDefault()
+          onDownload(hoveredItem)
+        }
+      } else if (e.code === 'Delete' || e.key === 'Delete') {
+        e.preventDefault()
+        onDelete(hoveredItem)
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [hoveredId, onSetSelectedIds])
+  }, [hoveredId, currentItems, onSetSelectedIds, onRename, onView, onDownload, onDelete])
 
   return (
     <section
@@ -130,6 +176,8 @@ export default function ApNodeFileArea({
             onView={onView}
             onDownload={onDownload}
             onDelete={onDelete}
+            onPublicShare={onPublicShare}
+            onCopyPublicLink={handleCopyPublicLink}
           />
         ) : (
           <ListView
@@ -145,6 +193,8 @@ export default function ApNodeFileArea({
             onView={onView}
             onDownload={onDownload}
             onDelete={onDelete}
+            onPublicShare={onPublicShare}
+            onCopyPublicLink={handleCopyPublicLink}
           />
         )}
       </div>
@@ -176,9 +226,11 @@ interface GridViewProps {
   onView: (node: ApNode) => void
   onDownload: (node: ApNode) => void
   onDelete: (node: ApNode) => void
+  onPublicShare?: (node: ApNode) => void
+  onCopyPublicLink: (node: ApNode) => void
 }
 
-function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSetSelectedIds, onRename, onView, onDownload, onDelete }: GridViewProps) {
+function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: GridViewProps) {
   const isBig = size === 'lg'
   return (
     <div
@@ -215,6 +267,19 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
                 })}
               />
             </div>
+            {item.isPublic && (
+              <div className="absolute top-2 left-8 z-10">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-xs hover:bg-emerald-200 transition-colors cursor-pointer"
+                  title="공개 링크 복사"
+                  onClick={(e) => { e.stopPropagation(); onCopyPublicLink(item) }}
+                >
+                  <Link className="w-2.5 h-2.5" />
+                  공개
+                </button>
+              </div>
+            )}
             <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
               <button
                 onClick={(e) => { e.stopPropagation(); onRename(item) }}
@@ -230,6 +295,26 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
                   title="보기"
                 >
                   <Eye className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {(item.nodeType === 'F' || item.nodeType === 'L') && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (item.isPublic) {
+                      onCopyPublicLink(item)
+                    } else {
+                      onPublicShare?.(item)
+                    }
+                  }}
+                  className={`p-1.5 rounded-full transition-colors ${
+                    item.isPublic
+                      ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
+                      : 'text-gray-400 hover:text-emerald-500 hover:bg-emerald-50'
+                  }`}
+                  title={item.isPublic ? '공개 링크 복사' : '공개 링크 설정'}
+                >
+                  {item.isPublic ? <Link className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                 </button>
               )}
               {(item.nodeType === 'F' || item.nodeType === 'L') && (
@@ -294,9 +379,11 @@ interface ListViewProps {
   onView: (node: ApNode) => void
   onDownload: (node: ApNode) => void
   onDelete: (node: ApNode) => void
+  onPublicShare?: (node: ApNode) => void
+  onCopyPublicLink: (node: ApNode) => void
 }
 
-function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSelectAll, onSetSelectedIds, onRename, onView, onDownload, onDelete }: ListViewProps) {
+function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSelectAll, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: ListViewProps) {
   return (
     <div className="rounded-lg border border-gray-100 overflow-hidden">
       <table className="w-full table-fixed text-sm">
@@ -347,6 +434,17 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
                   <div className="flex items-center gap-2">
                     <div className="flex-shrink-0">{getNodeIcon(item)}</div>
                     <span className="font-medium text-gray-800 truncate">{item.name}</span>
+                    {item.isPublic && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0 shadow-xs hover:bg-emerald-200 transition-colors cursor-pointer"
+                        title="공개 링크 복사"
+                        onClick={(e) => { e.stopPropagation(); onCopyPublicLink(item) }}
+                      >
+                        <Link className="w-2.5 h-2.5" />
+                        공개
+                      </button>
+                    )}
                     <div className="ml-auto hidden group-hover:flex items-center gap-1 pr-2">
                       <button
                         onClick={(e) => { e.stopPropagation(); onRename(item) }}
@@ -362,6 +460,26 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
                           title="보기"
                         >
                           <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {(item.nodeType === 'F' || item.nodeType === 'L') && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (item.isPublic) {
+                              onCopyPublicLink(item)
+                            } else {
+                              onPublicShare?.(item)
+                            }
+                          }}
+                          className={`p-1 rounded transition-colors ${
+                            item.isPublic
+                              ? 'text-emerald-600 hover:text-emerald-700'
+                              : 'text-gray-400 hover:text-emerald-500'
+                          }`}
+                          title={item.isPublic ? '공개 링크 복사' : '공개 링크 설정'}
+                        >
+                          {item.isPublic ? <Link className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                         </button>
                       )}
                       {(item.nodeType === 'F' || item.nodeType === 'L') && (

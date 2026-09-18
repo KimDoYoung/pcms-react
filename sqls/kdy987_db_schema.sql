@@ -184,6 +184,11 @@ CREATE TABLE ap_node (
     -- 링크 전용 필드 (L 타입일 때만 사용)
     link_target_id UUID REFERENCES ap_node(id) ON DELETE SET NULL,
 
+    -- 공개 공유 필드
+    is_public BOOLEAN NOT NULL DEFAULT FALSE,
+    share_key VARCHAR(64) UNIQUE,
+    public_view_count INT NOT NULL DEFAULT 0,
+
     -- 제약 조건
     CONSTRAINT fk_node_parent FOREIGN KEY (parent_id) REFERENCES ap_node(id) ON DELETE RESTRICT,
     CONSTRAINT chk_depth CHECK (depth >= 0 AND depth <= 20),
@@ -194,6 +199,7 @@ CREATE TABLE ap_node (
 -- 인덱스
 CREATE INDEX idx_ap_node_parent ON ap_node(parent_id);
 CREATE INDEX idx_ap_node_type_deleted ON ap_node(node_type, is_deleted);
+CREATE INDEX idx_ap_node_public ON ap_node(is_public, share_key);
 
 -- 코멘트
 COMMENT ON TABLE ap_node IS '파일/디렉토리 트리 노드';

@@ -35,4 +35,9 @@ public class ApNodeDto {
     private String contentType;
     private Integer width;
     private Integer height;
+
+    private boolean isPublic;
+    private String shareKey;
+    private int publicViewCount;
+    private String publicUrl;
 }

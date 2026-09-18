@@ -24,6 +24,11 @@ export interface ApNode {
   contentType?: string
   width?: number
   height?: number
+  // 공개 공유 전용
+  isPublic?: boolean
+  shareKey?: string
+  publicViewCount?: number
+  publicUrl?: string
 }
 
 export interface CtxMenu {

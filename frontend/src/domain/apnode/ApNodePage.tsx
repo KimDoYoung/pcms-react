@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { ChevronDown, ChevronRight, ClipboardPaste, Download, File, Folder, FolderPlus, Grid2x2, Grid3X3, Link, List, Pencil, Search, Square, SquareCheck, Trash2, Upload, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardPaste, Download, File, Folder, FolderPlus, Globe, Grid2x2, Grid3X3, Link, List, Pencil, Search, Square, SquareCheck, Trash2, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/apiClient'
+import { copyTextToClipboard } from '@/lib/utils'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -17,9 +18,10 @@ import ApNodeContextMenu from '@/domain/apnode/components/ApNodeContextMenu'
 import ApNodeModals from '@/domain/apnode/components/ApNodeModals'
 import ApNodeSearchModal from '@/domain/apnode/components/ApNodeSearchModal'
 import ApNodeFileArea from '@/domain/apnode/components/ApNodeFileArea'
+import ApNodePublicShareModal from '@/domain/apnode/components/ApNodePublicShareModal'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
-import { canView } from '@/domain/apnode/utils/apNodeUtils'
+import { canView, getPublicFileUrl } from '@/domain/apnode/utils/apNodeUtils'
 import type { ApNode, Clipboard, CtxMenu } from '@/domain/apnode/types/apnode'
 
 export default function ApNodePage() {
@@ -44,6 +46,7 @@ export default function ApNodePage() {
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameNode, setRenameNode] = useState<ApNode | null>(null)
   const [renameName, setRenameName] = useState('')
+  const [shareModalNode, setShareModalNode] = useState<ApNode | null>(null)
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [ctxMenu, setCtxMenu] = useState<CtxMenu>({ show: false, x: 0, y: 0, node: null })
 
@@ -187,6 +190,20 @@ export default function ApNodePage() {
       window.open(data.url, '_blank')
     } catch {
       showMessage('파일 보기에 실패했습니다.', 'error')
+    }
+  }
+
+  async function handleCopyPublicLink(node: ApNode) {
+    const url = getPublicFileUrl(node)
+    if (!url) {
+      showMessage('공개 링크 URL을 찾을 수 없습니다.', 'error')
+      return
+    }
+    try {
+      await copyTextToClipboard(url)
+      showMessage('공개 링크가 클립보드에 복사되었습니다.', 'success')
+    } catch {
+      showMessage('클립보드 복사에 실패했습니다.', 'error')
     }
   }
 
@@ -410,6 +427,27 @@ export default function ApNodePage() {
                   <Download className="w-4 h-4 mr-2" /> 선택파일 다운로드 {selectedIds.size > 0 && `(${selectedIds.size}개)`}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                {selectedIds.size === 1 && (() => {
+                  const selectedNode = currentItems.find((item) => selectedIds.has(item.id))
+                  if (selectedNode && (selectedNode.nodeType === 'F' || selectedNode.nodeType === 'L')) {
+                    return (
+                      <>
+                        {selectedNode.isPublic && (
+                          <DropdownMenuItem onClick={() => handleCopyPublicLink(selectedNode)}>
+                            <Link className="w-4 h-4 mr-2 text-emerald-600" />
+                            공개 링크 복사
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onClick={() => setShareModalNode(selectedNode)}>
+                          <Globe className="w-4 h-4 mr-2 text-emerald-600" />
+                          공개 링크 관리 {selectedNode.isPublic ? '(공개 중)' : ''}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    )
+                  }
+                  return null
+                })()}
                 <DropdownMenuItem
                   disabled={!currentFolderId}
                   onClick={() => { const n = breadcrumb[breadcrumb.length - 1]; if (n) openRename(n) }}
@@ -521,6 +559,7 @@ export default function ApNodePage() {
               onView={handleView}
               onDownload={handleDownload}
               onDelete={handleDelete}
+              onPublicShare={(node) => setShareModalNode(node)}
             />
           )}
         </div>
@@ -546,6 +585,7 @@ export default function ApNodePage() {
         onDeselectAll={deselectAllItems}
         onRename={openRename}
         onView={handleView}
+        onPublicShare={(node) => setShareModalNode(node)}
         onCut={(node) => {
           const useSelected = selectedIds.has(node.id) && selectedIds.size > 1
           const items = useSelected
@@ -597,6 +637,15 @@ export default function ApNodePage() {
         onRename={() => renameNode && renameMutation.mutate({ id: renameNode.id, name: renameName.trim() })}
         onRenameClose={() => setRenameOpen(false)}
         isRenaming={renameMutation.isPending}
+      />
+
+      <ApNodePublicShareModal
+        node={shareModalNode}
+        onClose={() => setShareModalNode(null)}
+        onNodeUpdated={(updated) => {
+          invalidate()
+          setShareModalNode(updated)
+        }}
       />
     </div>
   )

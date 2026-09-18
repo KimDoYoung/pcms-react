@@ -2,7 +2,7 @@
  * 1. 목적(용도):
  *    선택된 게시판의 게시글 목록을 조회하고, 제목 검색, 페이징, 게시글 등록/수정/삭제 진입을 제공하는 페이지.
  *    목록 조회 상태(게시판 선택, 검색어, 현재 페이지)를 URL 파라미터 및 세션 스토리지와 동기화하여 상세글 조회 후 복귀 시에도 유지한다.
- *    다중 게시글 선택을 통해 선택된 글들을 1개의 HTML 또는 1개의 PDF로 일괄 내보내기하거나 일괄 삭제하는 기능을 제공한다.
+ *    다중 게시글 선택을 통해 선택된 글들을 순서 조정 모달(PostExportModal)을 거쳐 1개의 HTML 또는 PDF로 일괄 내보내기하거나 일괄 삭제하는 기능을 제공한다.
  *
  * 2. 사용법:
  *    React Router 라우트로 연결:
@@ -22,7 +22,6 @@ import {
   Pencil,
   Search,
   ChevronDown,
-  FileCode,
   FileDown,
   Loader2,
   X,
@@ -32,8 +31,8 @@ import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { formatDate } from '@/lib/utils'
-import { exportPostsToHtml, exportPostsToPdf } from '@/lib/pdfExporter'
-import type { BoardWithCodeDto, PostDto, PostListDto, PostsPageResponse } from '@/domain/board/types/board'
+import PostExportModal from '@/domain/board/components/PostExportModal'
+import type { BoardWithCodeDto, PostListDto, PostsPageResponse } from '@/domain/board/types/board'
 import { useMessage } from '@/shared/hooks/useMessage'
 
 const PAGE_SIZE = 10
@@ -51,8 +50,7 @@ export default function PostsPage() {
   const [keyword, setKeyword] = useState(searchKeyword)
   const [showBoardDropdown, setShowBoardDropdown] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
-  const [isExportingHtml, setIsExportingHtml] = useState(false)
-  const [isExportingPdf, setIsExportingPdf] = useState(false)
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false)
   const [isDeletingBatch, setIsDeletingBatch] = useState(false)
 
   // URL 검색어 변경 시 입력창 상태 동기화 (뒤로가기/앞으로가기 대응)
@@ -159,55 +157,14 @@ export default function PostsPage() {
     }
   }
 
-  async function fetchSelectedFullPosts(): Promise<PostDto[]> {
-    if (!boardId || selectedIds.size === 0) return []
-    // 목록 표시 순서대로 정렬 유지
-    const orderedIds: number[] = []
-    for (const post of currentPostList) {
-      if (selectedIds.has(post.id)) {
-        orderedIds.push(post.id)
-      }
-    }
-    for (const id of selectedIds) {
-      if (!orderedIds.includes(id)) {
-        orderedIds.push(id)
-      }
-    }
+  const selectedPostList = currentPostList.filter((post) => selectedIds.has(post.id))
 
-    const posts = await Promise.all(
-      orderedIds.map((id) => apiClient.get<PostDto>(`/boards/${boardId}/posts/${id}`))
-    )
-    return posts
-  }
-
-  async function handleExportSelectedHtml() {
-    if (selectedIds.size === 0) return
-    setIsExportingHtml(true)
-    try {
-      const posts = await fetchSelectedFullPosts()
-      exportPostsToHtml(posts, currentBoard?.boardNameKor, currentBoard?.contentType)
-      showMessage(`${posts.length}편의 글을 HTML 파일로 다운로드했습니다.`, 'info')
-    } catch (error) {
-      console.error('HTML 내보내기 실패:', error)
-      showMessage('HTML 생성 중 오류가 발생했습니다.', 'error')
-    } finally {
-      setIsExportingHtml(false)
-    }
-  }
-
-  async function handleExportSelectedPdf() {
-    if (selectedIds.size === 0) return
-    setIsExportingPdf(true)
-    try {
-      const posts = await fetchSelectedFullPosts()
-      await exportPostsToPdf(posts, currentBoard?.boardNameKor, currentBoard?.contentType)
-      showMessage(`${posts.length}편의 글을 PDF 파일로 다운로드했습니다.`, 'info')
-    } catch (error) {
-      console.error('PDF 변환 실패:', error)
-      showMessage('PDF 변환 중 오류가 발생했습니다.', 'error')
-    } finally {
-      setIsExportingPdf(false)
-    }
+  function handleRemoveSelectedPost(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
   }
 
   async function handleDeleteSelected() {
@@ -330,24 +287,12 @@ export default function PostsPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={handleExportSelectedHtml}
-                      disabled={isExportingHtml || isExportingPdf || isDeletingBatch}
+                      onClick={() => setIsExportModalOpen(true)}
+                      disabled={isDeletingBatch}
                       className="h-8 px-2.5 text-xs text-gray-700 hover:text-blue-600 hover:border-blue-300"
                     >
-                      {isExportingHtml ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <FileCode className="w-3.5 h-3.5 mr-1 text-orange-500" />}
-                      HTML로 만들기
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={handleExportSelectedPdf}
-                      disabled={isExportingHtml || isExportingPdf || isDeletingBatch}
-                      className="h-8 px-2.5 text-xs text-gray-700 hover:text-red-600 hover:border-red-300"
-                    >
-                      {isExportingPdf ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <FileDown className="w-3.5 h-3.5 mr-1 text-red-500" />}
-                      PDF로 만들기
+                      <FileDown className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                      HTML/PDF 만들기
                     </Button>
 
                     <Button
@@ -355,7 +300,7 @@ export default function PostsPage() {
                       size="sm"
                       variant="outline"
                       onClick={handleDeleteSelected}
-                      disabled={isExportingHtml || isExportingPdf || isDeletingBatch}
+                      disabled={isDeletingBatch}
                       className="h-8 px-2.5 text-xs text-red-600 hover:bg-red-50 hover:border-red-200"
                     >
                       {isDeletingBatch ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 mr-1" />}
@@ -472,6 +417,17 @@ export default function PostsPage() {
             </>
           )
         )}
+
+        {/* 게시글 묶음 내보내기 (순서 설정) 모달 */}
+        <PostExportModal
+          open={isExportModalOpen}
+          onClose={() => setIsExportModalOpen(false)}
+          boardId={boardId}
+          boardName={currentBoard?.boardNameKor}
+          contentType={currentBoard?.contentType}
+          selectedPosts={selectedPostList}
+          onRemovePost={handleRemoveSelectedPost}
+        />
       </main>
     </div>
   )

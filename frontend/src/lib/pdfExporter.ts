@@ -29,6 +29,7 @@ export interface BuildMultiplePostsPdfHtmlParams {
   posts: PostDto[]
   boardName?: string
   contentType?: string
+  docTitle?: string
 }
 
 function escapeHtml(str: string): string {
@@ -105,6 +106,50 @@ body {
   margin: 0 auto;
 }
 
+@media screen {
+  body {
+    background-color: #f8fafc;
+    padding: 40px 20px;
+    margin: 0;
+  }
+
+  .pdf-container {
+    max-width: 880px;
+    margin: 0 auto;
+    background: #ffffff;
+    padding: 48px 56px;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e2e8f0;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  body {
+    padding: 16px 8px;
+  }
+
+  .pdf-container {
+    padding: 24px 18px;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    padding: 0;
+    margin: 0;
+  }
+
+  .pdf-container {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+}
+
 /* 헤더 영역 */
 .pdf-header {
   border-bottom: 2px solid #e5e7eb;
@@ -154,8 +199,11 @@ body {
 
 /* 본문 래퍼 */
 .pdf-body {
-  margin-bottom: 24px;
-  min-height: 150px;
+  margin-top: 20px;
+  margin-bottom: 32px;
+  min-height: 120px;
+  line-height: 1.8;
+  word-break: break-word;
 }
 
 .pdf-plain-text {
@@ -270,8 +318,11 @@ export function buildMultiplePostsPdfHtml({
   posts,
   boardName,
   contentType = 'html',
+  docTitle: customDocTitle,
 }: BuildMultiplePostsPdfHtmlParams): string {
-  const docTitle = boardName ? `${boardName} 게시글 모음 (${posts.length}편)` : `게시글 모음 (${posts.length}편)`
+  const docTitle =
+    customDocTitle?.trim() ||
+    (boardName ? `${boardName} 게시글 모음 (${posts.length}편)` : `게시글 모음 (${posts.length}편)`)
   const exportedAt = format(new Date(), 'yyyy-MM-dd HH:mm:ss')
 
   const tocListHtml = posts
@@ -383,6 +434,62 @@ body {
   width: 100%;
   max-width: 100%;
   margin: 0 auto;
+}
+
+@media screen {
+  body {
+    background-color: #f8fafc;
+    padding: 40px 20px;
+    margin: 0;
+  }
+
+  .pdf-container {
+    max-width: 880px;
+    margin: 0 auto;
+    background: #ffffff;
+    padding: 48px 56px;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e2e8f0;
+  }
+
+  .pdf-post-block {
+    margin-top: 52px;
+    padding-top: 40px;
+    border-top: 2px dashed #e2e8f0;
+  }
+
+  .pdf-post-block:first-of-type {
+    margin-top: 36px;
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  body {
+    padding: 16px 8px;
+  }
+
+  .pdf-container {
+    padding: 24px 18px;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    padding: 0;
+    margin: 0;
+  }
+
+  .pdf-container {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
 }
 
 /* 표지 영역 */
@@ -532,8 +639,11 @@ body {
 }
 
 .pdf-body {
-  margin-bottom: 24px;
-  min-height: 150px;
+  margin-top: 20px;
+  margin-bottom: 32px;
+  min-height: 120px;
+  line-height: 1.8;
+  word-break: break-word;
 }
 
 .pdf-plain-text {
@@ -671,11 +781,15 @@ export function exportPostsToHtml(
   posts: PostDto[],
   boardName?: string,
   contentType?: string,
+  docTitle?: string,
 ): void {
-  const html = buildMultiplePostsPdfHtml({ posts, boardName, contentType })
+  const finalDocTitle =
+    docTitle?.trim() ||
+    (boardName ? `${boardName} 게시글 모음 (${posts.length}편)` : `게시글 모음 (${posts.length}편)`)
+  const html = buildMultiplePostsPdfHtml({ posts, boardName, contentType, docTitle: finalDocTitle })
   const timeStamp = format(new Date(), 'yyyyMMdd_HHmmss')
-  const safeBoardName = (boardName || '게시글').replace(/[\\/:*?"<>|]/g, '_')
-  const filename = `${safeBoardName}_${posts.length}편_${timeStamp}.html`
+  const safeTitle = finalDocTitle.replace(/[\\/:*?"<>|]/g, '_')
+  const filename = `${safeTitle}_${timeStamp}.html`
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -695,11 +809,15 @@ export async function exportPostsToPdf(
   posts: PostDto[],
   boardName?: string,
   contentType?: string,
+  docTitle?: string,
 ): Promise<void> {
-  const html = buildMultiplePostsPdfHtml({ posts, boardName, contentType })
+  const finalDocTitle =
+    docTitle?.trim() ||
+    (boardName ? `${boardName} 게시글 모음 (${posts.length}편)` : `게시글 모음 (${posts.length}편)`)
+  const html = buildMultiplePostsPdfHtml({ posts, boardName, contentType, docTitle: finalDocTitle })
   const timeStamp = format(new Date(), 'yyyyMMdd_HHmmss')
-  const safeBoardName = (boardName || '게시글').replace(/[\\/:*?"<>|]/g, '_')
-  const filename = `${safeBoardName}_${posts.length}편_${timeStamp}.pdf`
+  const safeTitle = finalDocTitle.replace(/[\\/:*?"<>|]/g, '_')
+  const filename = `${safeTitle}_${timeStamp}.pdf`
 
   const res = await apiClient.post(
     '/files/pdf-convert',

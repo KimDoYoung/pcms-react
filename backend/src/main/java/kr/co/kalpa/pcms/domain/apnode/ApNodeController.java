@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -169,5 +170,20 @@ public class ApNodeController {
     public ResponseEntity<Map<String, String>> getViewUrl(@PathVariable String id) {
         String url = apNodeService.getAviewUrl(id);
         return ResponseEntity.ok(Map.of("url", url));
+    }
+
+    @PatchMapping("/{id}/public")
+    public ResponseEntity<ApNodeDto> updatePublicStatus(
+            @PathVariable String id,
+            @RequestBody Map<String, Object> body) {
+        boolean isPublic = Boolean.parseBoolean(String.valueOf(body.getOrDefault("isPublic", false)));
+        log.info("updatePublicStatus: {} → isPublic={}", id, isPublic);
+        return ResponseEntity.ok(apNodeService.updatePublicStatus(id, isPublic));
+    }
+
+    @PostMapping("/{id}/regenerate-share-key")
+    public ResponseEntity<ApNodeDto> regenerateShareKey(@PathVariable String id) {
+        log.info("regenerateShareKey: {}", id);
+        return ResponseEntity.ok(apNodeService.regenerateShareKey(id));
     }
 }

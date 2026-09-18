@@ -5,6 +5,8 @@ import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
 import kr.co.kalpa.pcms.domain.file.service.FileMapper;
 import kr.co.kalpa.pcms.domain.file.service.FileUploadService;
 import kr.co.kalpa.pcms.domain.file.service.PdfService;
+import kr.co.kalpa.pcms.utility.image.dto.WebImageSearchResultDto;
+import kr.co.kalpa.pcms.utility.image.service.WebImageSearchService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.FileSystemResource;
@@ -52,6 +54,7 @@ public class FileController {
     private final FileMapper fileMapper;
     private final FileProperties fileProperties;
     private final PdfService pdfService;
+    private final WebImageSearchService webImageSearchService;
 
 
     @PostMapping(value = "/editor-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -128,6 +131,40 @@ public class FileController {
     @GetMapping("/sticker-tags")
     public ResponseEntity<List<String>> getStickerTags() {
         return ResponseEntity.ok(fileUploadService.getStickerTags());
+    }
+
+    @GetMapping("/stickers/web-search")
+    public ResponseEntity<List<WebImageSearchResultDto>> searchWebStickers(
+            @RequestParam("keyword") String keyword,
+            @RequestParam(value = "engine", defaultValue = "naver") String engine,
+            @RequestParam(value = "transparent", defaultValue = "true") boolean transparent) {
+        return ResponseEntity.ok(webImageSearchService.search(keyword, engine, transparent));
+    }
+
+    @PostMapping("/stickers/import-url")
+    public ResponseEntity<?> importStickerFromUrl(@RequestBody Map<String, String> body) {
+        String imageUrl = body.get("imageUrl");
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return ResponseEntity.badRequest().body("imageUrl은 필수입니다.");
+        }
+        String title = body.get("title");
+        String tag = body.get("tag");
+        try {
+            CmsFile saved = fileUploadService.importStickerFromUrl(imageUrl, title, tag);
+            return ResponseEntity.ok(Map.of(
+                "fileId", saved.getFileId(),
+                "orgFileName", saved.getOrgFileName(),
+                "mimeType", saved.getMimeType() != null ? saved.getMimeType() : "",
+                "fileSize", saved.getFileSize(),
+                "tag", saved.getTag() != null ? saved.getTag() : "",
+                "fileCategory", saved.getFileCategory() != null ? saved.getFileCategory() : "STICKER"
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+        } catch (Exception e) {
+            log.error("스티커 웹 이미지 다운로드/가져오기 실패: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("이미지 가져오기 실패: " + e.getMessage());
+        }
     }
 
     @PatchMapping("/{fileId}/tag")

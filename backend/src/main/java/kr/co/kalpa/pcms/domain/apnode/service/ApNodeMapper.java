@@ -28,4 +28,8 @@ public interface ApNodeMapper {
     void updateTotalSize(@Param("parentId") String parentId, @Param("delta") long delta);
     void updateTotalSizeForAncestors(@Param("ids") String ids, @Param("delta") long delta);
     void updateNodeTotalSize(@Param("id") String id, @Param("size") long size);
+
+    Optional<ApNode> selectByShareKey(String shareKey);
+    void updatePublicStatus(@Param("id") String id, @Param("isPublic") boolean isPublic, @Param("shareKey") String shareKey);
+    void incrementPublicViewCount(String id);
 }

@@ -57,6 +57,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/components/ui/dialog'
+import StickerSearchModal from '@/shared/components/editor/StickerSearchModal'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
@@ -88,6 +89,7 @@ export default function StickerManagePanel() {
   const [uploadTag, setUploadTag] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [webSearchOpen, setWebSearchOpen] = useState(false)
 
   // 단일 아이템 조작 모달 상태
   const [renameItem, setRenameItem] = useState<StickerFile | null>(null)
@@ -643,6 +645,16 @@ export default function StickerManagePanel() {
         </div>
         <div className="flex items-center gap-2">
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setWebSearchOpen(true)}
+            className="flex items-center gap-1.5 border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-medium"
+            title="웹(Bing/Google)에서 스티커 및 짤 검색"
+          >
+            <Sparkles className="w-4 h-4 text-amber-600" />
+            웹에서 찾기
+          </Button>
+          <Button
             variant={showUploadZone ? 'navy' : 'outline'}
             size="sm"
             onClick={() => setShowUploadZone((prev) => !prev)}
@@ -724,6 +736,17 @@ export default function StickerManagePanel() {
             >
               <Clipboard className="w-4 h-4 text-amber-600" />
               클립보드에서 업로드
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setWebSearchOpen(true)}
+              className="whitespace-nowrap border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 flex items-center gap-1.5 font-medium"
+              title="웹(Bing/Google)에서 스티커 및 짤 검색"
+            >
+              <Sparkles className="w-4 h-4 text-amber-600" />
+              웹에서 찾기
             </Button>
             <Button
               type="button"
@@ -1257,6 +1280,12 @@ export default function StickerManagePanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <StickerSearchModal
+        open={webSearchOpen}
+        onClose={() => setWebSearchOpen(false)}
+        defaultTag={uploadTag}
+      />
     </div>
   )
 }

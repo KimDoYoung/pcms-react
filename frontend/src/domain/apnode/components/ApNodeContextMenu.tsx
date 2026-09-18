@@ -9,6 +9,8 @@
  *   - isMultiSelected: 우클릭 노드가 다중 선택에 포함된 경우 true
  *   - onClose: 메뉴 닫기 콜백
  *   - onRename/onView/onCut/onCopy/onDownload/onDelete: 노드 액션 콜백 (선택항목 0개면 onDelete 비활성)
+ *   - onPublicShare: 노드의 공개 링크 공유 관리 모달 열기 콜백
+ *   - onCopyPublicLink: 노드의 공개 링크 클립보드 복사 콜백
  *   - onCreateFolder: 빈 공간 우클릭 시 새 폴더 생성
  *   - onUpload: 빈 공간 우클릭 시 파일 업로드
  *   - onPaste: 클립보드 붙여넣기
@@ -17,7 +19,7 @@
  *   - onSelectAll: 현재 폴더의 전체 항목 선택 (totalCount === 0이면 비활성)
  *   - onDeselectAll: 선택된 항목 전체 해제 (selectedCount > 0일 때만 노출)
  */
-import { ClipboardPaste, ClipboardX, Copy, Download, Eye, FolderPlus, Pencil, Scissors, Square, SquareCheck, Trash2, Upload } from 'lucide-react'
+import { ClipboardPaste, ClipboardX, Copy, Download, Eye, FolderPlus, Globe, Link, Pencil, Scissors, Square, SquareCheck, Trash2, Upload } from 'lucide-react'
 import type { ApNode, Clipboard, CtxMenu } from '../types/apnode'
 import { canView } from '../utils/apNodeUtils'
 
@@ -34,6 +36,8 @@ interface ApNodeContextMenuProps {
   onCopy: (node: ApNode) => void
   onDownload: (node: ApNode) => void
   onDelete: (node: ApNode) => void
+  onPublicShare: (node: ApNode) => void
+  onCopyPublicLink?: (node: ApNode) => void
   onCreateFolder: () => void
   onUpload: () => void
   onPaste: () => void
@@ -56,6 +60,8 @@ export default function ApNodeContextMenu({
   onCopy,
   onDownload,
   onDelete,
+  onPublicShare,
+  onCopyPublicLink,
   onCreateFolder,
   onUpload,
   onPaste,
@@ -116,6 +122,26 @@ export default function ApNodeContextMenu({
             <button className={itemCls + ' !text-indigo-700'} onClick={() => { onView(ctxMenu.node!); onClose() }}>
               <Eye className="w-4 h-4 text-indigo-400" /> 보기 (AView)
             </button>
+          )}
+          {!isMultiSelected && (ctxMenu.node.nodeType === 'F' || ctxMenu.node.nodeType === 'L') && (
+            <>
+              {ctxMenu.node.isPublic && (
+                <button
+                  className={itemCls + ' !text-emerald-700 hover:!bg-emerald-50'}
+                  onClick={() => { onCopyPublicLink?.(ctxMenu.node!); onClose() }}
+                >
+                  <Link className="w-4 h-4 text-emerald-600" />
+                  공개 링크 복사
+                </button>
+              )}
+              <button
+                className={itemCls + ' !text-emerald-700 hover:!bg-emerald-50'}
+                onClick={() => { onPublicShare(ctxMenu.node!); onClose() }}
+              >
+                <Globe className="w-4 h-4 text-emerald-600" />
+                공개 링크 관리 {ctxMenu.node.isPublic ? '(공개 중)' : ''}
+              </button>
+            </>
           )}
           <button className={itemCls} onClick={() => { onCut(ctxMenu.node!); onClose() }}>
             <Scissors className="w-4 h-4 text-gray-400" />
