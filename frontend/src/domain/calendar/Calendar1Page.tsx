@@ -5,6 +5,7 @@ import { format, parse, startOfWeek, endOfWeek, addDays } from 'date-fns'
 
 import { apiClient } from '@/lib/apiClient'
 import { formatYmd } from '@/lib/utils'
+import { useTodayYmd } from '@/shared/hooks/useTodayYmd'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import AnniversaryFormDialog from '@/domain/calendar/component/AnniversaryFormDialog'
@@ -14,8 +15,6 @@ import DailyLogQuickAddDialog from '@/domain/calendar/component/DailyLogQuickAdd
 import { COLOR_MAP, DEFAULT_COLOR } from '@/domain/calendar/component/eventColors'
 import type { CalendarEvent, CalendarDay, LunarDateDto } from '@/domain/calendar/types/calendar'
 import type { DailyLogDto } from '@/domain/dailyLog/types/dailyLog'
-
-const todayDate = new Date()
 
 function getStartEndYmd(year: number, month: number): [string, string] {
   const firstDate = new Date(year, month - 1, 1)
@@ -27,8 +26,9 @@ function getStartEndYmd(year: number, month: number): [string, string] {
 
 function Calendar1Page() {
   const queryClient = useQueryClient()
-  const [currentYear, setCurrentYear] = useState(todayDate.getFullYear())
-  const [currentMonth, setCurrentMonth] = useState(todayDate.getMonth() + 1)
+  const todayYmd = useTodayYmd()
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear())
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth() + 1)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [selectedYmd, setSelectedYmd] = useState('')
   const [editTarget, setEditTarget] = useState<CalendarEvent | null>(null)
@@ -89,7 +89,6 @@ function Calendar1Page() {
     let currentDate = parse(startYmd, 'yyyyMMdd', new Date())
     const endDt = parse(endYmd, 'yyyyMMdd', new Date())
 
-    const todayYmd = formatYmd(todayDate)
     const thisYm = format(new Date(currentYear, currentMonth - 1), 'yyyyMM')
 
     let index = 0
@@ -126,7 +125,7 @@ function Calendar1Page() {
       index++
     }
     return result
-  }, [currentYear, currentMonth, startYmd, endYmd, events, dailyLogs])
+  }, [currentYear, currentMonth, startYmd, endYmd, events, dailyLogs, todayYmd])
 
   // 음력 표시용 3개 날짜 선택:
   // 1~5 중 랜덤 offset → days[offset], days[offset+7], days[offset+16]
