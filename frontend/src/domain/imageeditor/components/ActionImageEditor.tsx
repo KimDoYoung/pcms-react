@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Undo, Redo, Type, Square, CircleDot, Check, MousePointer, Crop, MoveUpRight, Smile, CornerDownRight, Stamp, MessageSquare, ChevronRight, Magnet } from 'lucide-react'
+import { Undo, Redo, Type, Square, CircleDot, Check, MousePointer, Crop, MoveUpRight, Smile, CornerDownRight, Stamp, MessageSquare, ChevronRight, Magnet, Highlighter } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import { drawStamp, STAMP_ANGLES } from './arrowStamp'
 import { drawCallout, getCalloutTailPoint } from './calloutStamp'
@@ -8,6 +8,7 @@ import { getDistanceToSegment, getTextBounds, drawArrow, drawOrthogonalArrow, dr
 import { loadImageFromFile } from './fileHelpers'
 import { copyTextToClipboard } from '@/lib/utils'
 import { getItemEdgeBounds, shiftItemX, shiftItemY, offsetItemForCrop, isItemWithinCropBounds } from './itemGeometry'
+import { addHighlighterPoint, buildHighlighterItem, drawHighlighter, drawHighlighterPath, hitTestHighlighter } from './highlighter'
 
 // wYYMMDD 형태의 기본 타이틀을 생성하는 헬퍼 함수
 function getDefaultEditorTitle(): string {
@@ -22,6 +23,7 @@ import type { CanvasItem, ImageWork } from './image_editor_types'
 import FloatingPropertyPanel from './FloatingPropertyPanel'
 import WorkHistory from './WorkHistory'
 import ImageEditorFooter from './ImageEditorFooter'
+import BlankImageDialog from './BlankImageDialog'
 
 // 아이템의 중심점 계산 (width/height 미보유 타입은 x,y 자체가 중심점으로 취급됨)
 function getItemCenter(item: CanvasItem): { cx: number; cy: number } {
@@ -41,9 +43,10 @@ const ActionImageEditor: React.FC = () => {
   const isVisible = () => containerRef.current !== null && containerRef.current.offsetParent !== null
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [blankDialogOpen, setBlankDialogOpen] = useState(false)
   
   // 에디터 상태
-  const [activeTool, setActiveTool] = useState<'pointer' | 'circle-number' | 'box' | 'text' | 'crop' | 'arrow' | 'orthogonal-arrow' | 'symbol' | 'block-arrow-stamp' | 'callout'>('pointer')
+  const [activeTool, setActiveTool] = useState<'pointer' | 'circle-number' | 'box' | 'text' | 'crop' | 'arrow' | 'orthogonal-arrow' | 'symbol' | 'block-arrow-stamp' | 'callout' | 'highlighter'>('pointer')
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null)
   const [bgImageSrc, setBgImageSrc] = useState<string>('')
   const [canvasExpandBottom, setCanvasExpandBottom] = useState<number>(0)
@@ -123,6 +126,13 @@ const ActionImageEditor: React.FC = () => {
   const [calloutTextColor, setCalloutTextColor] = useState<string>(SYSTEM_ITEM_DEFAULTS.calloutTextColor)
   const [calloutFontSize, setCalloutFontSize] = useState<number>(SYSTEM_ITEM_DEFAULTS.calloutFontSize)
 
+  // 8. 형광펜 (highlighter) 관련 속성 (docs/이미지편집-형광펜기능-설계.md)
+  const [highlighterColor, setHighlighterColor] = useState<string>(SYSTEM_ITEM_DEFAULTS.highlighterColor)
+  const [highlighterWidth, setHighlighterWidth] = useState<number>(SYSTEM_ITEM_DEFAULTS.highlighterWidth)
+  const [highlighterOpacity, setHighlighterOpacity] = useState<number>(SYSTEM_ITEM_DEFAULTS.highlighterOpacity)
+  // 그리는 중인 형광펜 획의 점들 (캔버스 절대좌표)
+  const highlighterPointsRef = useRef<{ x: number; y: number }[]>([])
+
   // 속성 패널 리셋 트리거 상태
   const [resetPanelTrigger, setResetPanelTrigger] = useState<number>(0)
   
@@ -200,6 +210,9 @@ const ActionImageEditor: React.FC = () => {
     calloutBorderRadius: number
     calloutTextColor: string
     calloutFontSize: number
+    highlighterColor: string
+    highlighterWidth: number
+    highlighterOpacity: number
   }>({
     title: '',
     bgImageSrc: '',
@@ -255,7 +268,10 @@ const ActionImageEditor: React.FC = () => {
     calloutOpacity: SYSTEM_ITEM_DEFAULTS.calloutOpacity,
     calloutBorderRadius: SYSTEM_ITEM_DEFAULTS.calloutBorderRadius,
     calloutTextColor: SYSTEM_ITEM_DEFAULTS.calloutTextColor,
-    calloutFontSize: SYSTEM_ITEM_DEFAULTS.calloutFontSize
+    calloutFontSize: SYSTEM_ITEM_DEFAULTS.calloutFontSize,
+    highlighterColor: SYSTEM_ITEM_DEFAULTS.highlighterColor,
+    highlighterWidth: SYSTEM_ITEM_DEFAULTS.highlighterWidth,
+    highlighterOpacity: SYSTEM_ITEM_DEFAULTS.highlighterOpacity
   })
   
   // 컨트롤 그룹 보이기/숨기기 상태
@@ -422,7 +438,10 @@ const ActionImageEditor: React.FC = () => {
     calloutOpacity !== lastSavedState.calloutOpacity ||
     calloutBorderRadius !== lastSavedState.calloutBorderRadius ||
     calloutTextColor !== lastSavedState.calloutTextColor ||
-    calloutFontSize !== lastSavedState.calloutFontSize
+    calloutFontSize !== lastSavedState.calloutFontSize ||
+    highlighterColor !== lastSavedState.highlighterColor ||
+    highlighterWidth !== lastSavedState.highlighterWidth ||
+    highlighterOpacity !== lastSavedState.highlighterOpacity
   )
 
   // items 나 bgImageSrc, 설정이 달라지면 이미 생성한 url은 무효가 되므로 비워줍니다.
@@ -434,7 +453,8 @@ const ActionImageEditor: React.FC = () => {
     boxBorderColor, boxLineWidth, boxLineStyle, boxBgColor, boxOpacity, boxBorderRadius, boxShape,
     arrowColor, arrowLineWidth, arrowLineStyle, textTextColor, textFontSize, textBgColor, textFontStyle, textTextDecoration, textRotation, symbolEmoji, symbolScale,
     imageSrcBorderColor, imageSrcBorderWidth, imageSrcBorderStyle, imageSrcHasBorder, imageSrcCaptionText, imageSrcHasCaption,
-    calloutShape, calloutBgColor, calloutBorderColor, calloutBorderWidth, calloutLineStyle, calloutOpacity, calloutBorderRadius, calloutTextColor, calloutFontSize
+    calloutShape, calloutBgColor, calloutBorderColor, calloutBorderWidth, calloutLineStyle, calloutOpacity, calloutBorderRadius, calloutTextColor, calloutFontSize,
+    highlighterColor, highlighterWidth, highlighterOpacity
   ])
 
   // 3초간 헤더에 메시지 표시 헬퍼
@@ -633,12 +653,16 @@ const ActionImageEditor: React.FC = () => {
       return
     }
 
-    // 3. 아이템들 그리기 (원숫자, 사각형, 텍스트)
+    // 3. 아이템들 그리기 - 형광펜 포함 모두 items 순서(레이어 순서)대로 그린다.
+    //    형광펜을 항상 맨 아래에 그리면 붙여넣은 이미지 도형 밑에 가려지고 앞으로/뒤로 보내기도 안 먹기 때문.
     items.forEach((item) => {
       const isSelected = item.id === selectedItemId
       ctx.save()
 
-      if (item.type === 'block-arrow-stamp') {
+      if (item.type === 'highlighter') {
+        drawHighlighter(ctx, item, isSelected)
+      }
+      else if (item.type === 'block-arrow-stamp') {
         drawStamp(ctx, item)
         if (isSelected) {
           ctx.save()
@@ -1028,7 +1052,9 @@ const ActionImageEditor: React.FC = () => {
     // 4. 임시 드로잉 가이드 피드백 (사각형 그리기 도중 또는 크롭 점선)
     if (isDrawing && dragStart && dragCurrent) {
       ctx.save()
-      if (activeTool === 'callout') {
+      if (activeTool === 'highlighter') {
+        drawHighlighterPath(ctx, highlighterPointsRef.current, highlighterColor, highlighterWidth, highlighterOpacity / 100)
+      } else if (activeTool === 'callout') {
         ctx.strokeStyle = calloutBorderColor
         ctx.lineWidth = calloutBorderWidth
         ctx.setLineDash([4, 4])
@@ -1148,7 +1174,8 @@ const ActionImageEditor: React.FC = () => {
     arrowColor, arrowLineWidth, arrowLineStyle, arrowHeadSize, textTextColor, textFontSize,
     imageSrcBorderColor, imageSrcBorderWidth, calloutBorderColor, calloutBorderWidth,
     canvasExpandBottom, canvasExpandRight, canvasExpandTop, canvasExpandLeft,
-    smartAlignEnabled, alignGuides, cacheTrigger
+    smartAlignEnabled, alignGuides, cacheTrigger,
+    highlighterColor, highlighterWidth, highlighterOpacity
   ])
 
   // 데이터 및 배경 변경 시 리렌더링
@@ -1218,6 +1245,11 @@ const ActionImageEditor: React.FC = () => {
         if (config.calloutTextColor !== undefined) setCalloutTextColor(config.calloutTextColor)
         if (config.calloutFontSize !== undefined) setCalloutFontSize(config.calloutFontSize)
 
+        // 형광펜
+        if (config.highlighterColor !== undefined) setHighlighterColor(config.highlighterColor)
+        if (config.highlighterWidth !== undefined) setHighlighterWidth(config.highlighterWidth)
+        if (config.highlighterOpacity !== undefined) setHighlighterOpacity(config.highlighterOpacity)
+
         if (config.captionAlign !== undefined) setCaptionAlign(config.captionAlign)
         if (config.stampScale !== undefined) setStampScale(config.stampScale)
         if (config.stampDirection !== undefined) setStampDirection(config.stampDirection)
@@ -1281,6 +1313,9 @@ const ActionImageEditor: React.FC = () => {
     calloutBorderRadius,
     calloutTextColor,
     calloutFontSize,
+    highlighterColor,
+    highlighterWidth,
+    highlighterOpacity,
     hasBorder,
     borderColor,
     borderWidth,
@@ -1294,6 +1329,7 @@ const ActionImageEditor: React.FC = () => {
     imageSrcBorderColor, imageSrcBorderWidth, imageSrcBorderStyle, imageSrcHasBorder, imageSrcCaptionText, imageSrcHasCaption,
     captionAlign, stampScale, stampDirection, stampShape,
     calloutShape, calloutBgColor, calloutBorderColor, calloutBorderWidth, calloutLineStyle, calloutOpacity, calloutBorderRadius, calloutTextColor, calloutFontSize,
+    highlighterColor, highlighterWidth, highlighterOpacity,
     hasBorder, borderColor, borderWidth, borderStyle
   ])
 
@@ -1353,6 +1389,9 @@ const ActionImageEditor: React.FC = () => {
     setCalloutBorderRadius(cfg.calloutBorderRadius !== undefined ? cfg.calloutBorderRadius : SYSTEM_ITEM_DEFAULTS.calloutBorderRadius)
     setCalloutTextColor(cfg.calloutTextColor || SYSTEM_ITEM_DEFAULTS.calloutTextColor)
     setCalloutFontSize(cfg.calloutFontSize !== undefined ? cfg.calloutFontSize : SYSTEM_ITEM_DEFAULTS.calloutFontSize)
+    setHighlighterColor(cfg.highlighterColor || SYSTEM_ITEM_DEFAULTS.highlighterColor)
+    setHighlighterWidth(cfg.highlighterWidth !== undefined ? cfg.highlighterWidth : SYSTEM_ITEM_DEFAULTS.highlighterWidth)
+    setHighlighterOpacity(cfg.highlighterOpacity !== undefined ? cfg.highlighterOpacity : SYSTEM_ITEM_DEFAULTS.highlighterOpacity)
     setHasBorder(cfg.hasBorder)
     setBorderColor(cfg.borderColor)
     setBorderWidth(cfg.borderWidth)
@@ -1414,6 +1453,12 @@ const ActionImageEditor: React.FC = () => {
           borderRadius: cfg.calloutBorderRadius,
           textColor: cfg.calloutTextColor,
           fontSize: cfg.calloutFontSize
+        }
+      case 'highlighter':
+        return {
+          borderColor: cfg.highlighterColor,
+          borderWidth: cfg.highlighterWidth,
+          opacity: cfg.highlighterOpacity / 100
         }
       case 'image':
         return {
@@ -1486,6 +1531,9 @@ const ActionImageEditor: React.FC = () => {
     calloutBorderRadius: data.calloutBorderRadius ?? SYSTEM_ITEM_DEFAULTS.calloutBorderRadius,
     calloutTextColor: data.calloutTextColor ?? SYSTEM_ITEM_DEFAULTS.calloutTextColor,
     calloutFontSize: data.calloutFontSize ?? SYSTEM_ITEM_DEFAULTS.calloutFontSize,
+    highlighterColor: data.highlighterColor ?? SYSTEM_ITEM_DEFAULTS.highlighterColor,
+    highlighterWidth: data.highlighterWidth ?? SYSTEM_ITEM_DEFAULTS.highlighterWidth,
+    highlighterOpacity: data.highlighterOpacity ?? SYSTEM_ITEM_DEFAULTS.highlighterOpacity,
     hasBorder: data.hasBorder ?? SYSTEM_ITEM_DEFAULTS.hasBorder,
     borderColor: data.borderColor ?? SYSTEM_ITEM_DEFAULTS.borderColor,
     borderWidth: data.borderWidth ?? SYSTEM_ITEM_DEFAULTS.borderWidth,
@@ -1680,6 +1728,14 @@ const ActionImageEditor: React.FC = () => {
       return
     }
     fileInputRef.current?.click()
+  }
+
+  // 바탕 이미지(빈 도화지) 만들기 핸들러 - 업로드와 동일하게 현재 작업을 대체하므로 같은 확인을 거친다
+  const handleBlankImageClick = () => {
+    if (isDirty && !window.confirm('저장되지 않은 변경 사항이 있습니다. 정말 새 바탕 이미지로 시작하시겠습니까?')) {
+      return
+    }
+    setBlankDialogOpen(true)
   }
 
   // 이미지 최초 로딩 시 백엔드 자동 임시저장 수행
@@ -2008,8 +2064,16 @@ const ActionImageEditor: React.FC = () => {
       let found = false
       for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i]
-        
-        if (item.type === 'circle-number') {
+
+        if (item.type === 'highlighter') {
+          if (hitTestHighlighter(item, x, y)) {
+            setSelectedItemId(item.id)
+            setDraggedItemOffset({ x: x - item.x, y: y - item.y })
+            found = true
+            break
+          }
+        }
+        else if (item.type === 'circle-number') {
           const radius = (item.style.fontSize || 13) * 1.05
           const shape = item.style.shape || 'circle'
           const hit = shape === 'rect'
@@ -2116,6 +2180,12 @@ const ActionImageEditor: React.FC = () => {
         setSelectedItemId(null)
       }
     } 
+    else if (activeTool === 'highlighter') {
+      highlighterPointsRef.current = [{ x, y }]
+      setIsDrawing(true)
+      setDragStart({ x, y })
+      setDragCurrent({ x, y })
+    }
     else if (activeTool === 'block-arrow-stamp') {
       const scaleMapping = [32, 48, 64, 80, 96]
       const size = scaleMapping[stampScale - 1] || 64
@@ -2196,6 +2266,10 @@ const ActionImageEditor: React.FC = () => {
     const { x, y } = getCanvasCoords(e)
 
     if (isDrawing && dragStart) {
+      // 형광펜: 지나간 점 추가 (Shift 누르면 시작 높이의 수평 직선)
+      if (activeTool === 'highlighter') {
+        highlighterPointsRef.current = addHighlighterPoint(highlighterPointsRef.current, { x, y }, e.shiftKey)
+      }
       setDragCurrent({ x, y })
     }
 
@@ -2381,7 +2455,16 @@ const ActionImageEditor: React.FC = () => {
       const w = x - dragStart.x
       const h = y - dragStart.y
 
-      if (activeTool === 'callout') {
+      if (activeTool === 'highlighter') {
+        const points = addHighlighterPoint(highlighterPointsRef.current, { x, y }, e.shiftKey)
+        highlighterPointsRef.current = []
+        const newItem = buildHighlighterItem(points, highlighterColor, highlighterWidth, highlighterOpacity)
+        // 여러 줄을 연달아 칠할 수 있도록 도구는 유지하고 새 획은 선택하지 않음
+        if (newItem) {
+          pushToUndo([...items, newItem])
+        }
+      }
+      else if (activeTool === 'callout') {
         if (Math.abs(w) > 10 && Math.abs(h) > 10) {
           const newItem: CanvasItem = {
             id: `item-${Date.now()}`,
@@ -2627,7 +2710,8 @@ const ActionImageEditor: React.FC = () => {
     '6': 'callout',
     '7': 'symbol',
     '8': 'text',
-    '9': 'crop'
+    '9': 'crop',
+    '0': 'highlighter'
   }), [])
 
   // 키보드로 지우기 감지 및 ESC/복제(Ctrl+D) 핸들링
@@ -3474,6 +3558,7 @@ const ActionImageEditor: React.FC = () => {
       if (item.style.calloutTailY !== undefined) newItem.style.calloutTailY = item.style.calloutTailY * ratio
       if (item.style.fontSize !== undefined) newItem.style.fontSize = Math.round(item.style.fontSize * ratio)
       if (item.style.borderWidth !== undefined) newItem.style.borderWidth = Math.round(item.style.borderWidth * ratio)
+      if (item.points) newItem.points = item.points.map((p) => ({ x: p.x * ratio, y: p.y * ratio }))
 
       return newItem
     })
@@ -3744,7 +3829,8 @@ const ActionImageEditor: React.FC = () => {
               { id: 'callout', label: '6:말풍선 / 설명선', icon: <MessageSquare className="w-4 h-4 text-sky-500" /> },
               { id: 'symbol', label: '7:이모지 심볼 스탬프', icon: <Smile className="w-4 h-4 text-pink-500" /> },
               { id: 'text', label: '8:글씨 텍스트 캡션', icon: <Type className="w-4 h-4" /> },
-              { id: 'crop', label: '9:잘라내어 새로운 이미지', icon: <Crop className="w-4 h-4" /> }
+              { id: 'crop', label: '9:잘라내어 새로운 이미지', icon: <Crop className="w-4 h-4" /> },
+              { id: 'highlighter', label: '0:형광펜 (Shift: 수평선)', icon: <Highlighter className="w-4 h-4 text-yellow-500" /> }
             ].map((tool) => (
               <button
                 key={tool.id}
@@ -3817,6 +3903,12 @@ const ActionImageEditor: React.FC = () => {
                   className="px-4 py-2 bg-indigo-650 hover:bg-indigo-700 text-white rounded-md text-xs font-semibold shadow-md transition-colors cursor-pointer"
                 >
                   이미지 파일 선택
+                </button>
+                <button
+                  onClick={handleBlankImageClick}
+                  className="mt-2 px-4 py-2 bg-white hover:bg-gray-100 text-gray-600 border border-gray-200 rounded-md text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                  바탕 이미지로 시작
                 </button>
               </div>
             )}
@@ -3983,6 +4075,12 @@ const ActionImageEditor: React.FC = () => {
                 setCalloutTextColor={setCalloutTextColor}
                 calloutFontSize={calloutFontSize}
                 setCalloutFontSize={setCalloutFontSize}
+                highlighterColor={highlighterColor}
+                setHighlighterColor={setHighlighterColor}
+                highlighterWidth={highlighterWidth}
+                setHighlighterWidth={setHighlighterWidth}
+                highlighterOpacity={highlighterOpacity}
+                setHighlighterOpacity={setHighlighterOpacity}
               />
             )}
           </main>
@@ -4001,6 +4099,12 @@ const ActionImageEditor: React.FC = () => {
         </div>
 
         {/* 액션바 (푸터) 영역 */}
+        <BlankImageDialog
+          open={blankDialogOpen}
+          onClose={() => setBlankDialogOpen(false)}
+          onCreate={applyLoadedImage}
+        />
+
         <ImageEditorFooter
           bgImage={bgImage}
           savingWork={savingWork}
@@ -4008,6 +4112,7 @@ const ActionImageEditor: React.FC = () => {
           insertingImage={insertingImage}
           generatedImageUrl={generatedImageUrl}
           onUploadClick={handleUploadClick}
+          onBlankImageClick={handleBlankImageClick}
           onReset={handleResetToEmpty}
           onSaveToHistory={handleSaveToHistory}
           onGenerateUrl={handleGenerateUrl}
