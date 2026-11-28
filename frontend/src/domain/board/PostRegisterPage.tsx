@@ -1,5 +1,18 @@
+/**
+ * 1. 목적(용도):
+ *    특정 게시판에 새로운 게시글(제목, 작성자, 기준일, 공개여부, 본문, 첨부파일)을 작성하고 등록하는 페이지.
+ *    이전 목록 경로 상태(backSearch)를 유지하여 취소 시 이전 검색/페이징 상태의 목록으로 복귀한다.
+ *
+ * 2. 사용법:
+ *    React Router 라우트로 연결:
+ *    <Route path="/posts/new" element={<PostRegisterPage />} />
+ *
+ * 3. props:
+ *    없음 (라우트 페이지 컴포넌트)
+ */
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTabReturnPath } from '@/shared/layout/useTabReturnPath'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
@@ -17,11 +30,23 @@ import { useMessage } from '@/shared/hooks/useMessage'
 
 export default function PostRegisterPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
-  const boardId = searchParams.get('boardId') ? Number(searchParams.get('boardId')) : null
+  const locationState = location.state as { boardId?: number; backSearch?: string } | null
+  const backSearch = locationState?.backSearch
+  const boardId = searchParams.get('boardId') ? Number(searchParams.get('boardId')) : locationState?.boardId ?? null
   const today = formatDate(new Date(), false)
   const { userNm } = useAuthStore()
   const { showMessage } = useMessage()
+
+  const tabReturnPath = useTabReturnPath(boardId ? `/posts?boardId=${boardId}` : '/posts')
+  const listPath = backSearch
+    ? `/posts${backSearch}`
+    : tabReturnPath && tabReturnPath !== '/posts'
+    ? tabReturnPath
+    : boardId
+    ? `/posts?boardId=${boardId}`
+    : '/posts'
 
   const [form, setForm] = useState({ title: '', author: userNm ?? '', baseYmd: today, content: '' })
   const [isPublic, setIsPublic] = useState(false)
@@ -66,13 +91,16 @@ export default function PostRegisterPage() {
       formData.append('post', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
       newFiles.forEach((f) => formData.append('files', f))
 
-    const res = postId
-      ? await apiClient.put<{ id: number }>(`/boards/${boardId}/posts/${postId}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      : await apiClient.post<{ id: number }>(`/boards/${boardId}/posts`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const res = postId
+        ? await apiClient.put<{ id?: number; result?: string }>(`/boards/${boardId}/posts/${postId}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+        : await apiClient.post<{ id?: number }>(`/boards/${boardId}/posts`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
 
-    setPostId(res.id)
-    if (!stay) navigate(`/posts/${res.id}`, { state: { boardId } })
-        } catch {
+      const targetId = res?.id ?? postId
+      if (targetId) {
+        setPostId(targetId)
+        if (!stay) navigate(`/posts/${targetId}`, { state: { boardId, backSearch } })
+      }
+    } catch {
       showMessage('저장 중 오류가 발생했습니다.', 'error')
     } finally {
       setSaving(false)
@@ -87,7 +115,7 @@ export default function PostRegisterPage() {
         {/* 헤더 */}
         <div className="flex items-center gap-3 mb-6">
           <button
-            onClick={() => navigate(`/posts?boardId=${boardId}`)}
+            onClick={() => navigate(listPath)}
             className="p-1.5 rounded-full hover:bg-gray-200 text-gray-400 hover:text-gray-600 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -199,7 +227,7 @@ export default function PostRegisterPage() {
 
         {/* 버튼 */}
         <ButtonsOfEdit
-          onCancel={() => navigate(`/posts?boardId=${boardId}`)}
+          onCancel={() => navigate(listPath)}
           onSave={() => handleSubmit(false)}
           saving={saving}
           saveDisabled={!form.title.trim()}

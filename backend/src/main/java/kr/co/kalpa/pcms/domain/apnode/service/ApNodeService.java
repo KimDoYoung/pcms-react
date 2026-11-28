@@ -30,4 +30,8 @@ public interface ApNodeService {
     List<FileDownloadDto> getFilesForDownload(List<String> ids);
 
     String getAviewUrl(String id);
+
+    ApNodeDto updatePublicStatus(String id, boolean isPublic);
+    ApNodeDto regenerateShareKey(String id);
+    FileDownloadDto getFileByShareKey(String shareKey);
 }

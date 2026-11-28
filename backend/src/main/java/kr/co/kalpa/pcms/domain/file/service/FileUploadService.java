@@ -49,6 +49,11 @@ public interface FileUploadService {
     List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> uploadStickers(List<MultipartFile> files, String tag);
 
     /**
+     * 외부 웹 이미지 URL로부터 이미지를 다운로드하여 스티커로 영구 저장한다.
+     */
+    kr.co.kalpa.pcms.domain.file.entity.CmsFile importStickerFromUrl(String imageUrl, String title, String tag);
+
+    /**
      * 스티커 목록을 조회한다 (키워드/태그 검색 지원).
      */
     List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getStickers(String keyword);

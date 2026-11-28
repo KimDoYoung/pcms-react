@@ -24,4 +24,7 @@ public class ApNode {
     private int childCount;
     private long totalSize;
     private String linkTargetId;
+    private boolean isPublic;
+    private String shareKey;
+    private int publicViewCount;
 }

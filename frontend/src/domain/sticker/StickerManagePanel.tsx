@@ -1,7 +1,7 @@
 /**
  * 목적: 마크다운 에디터 및 본문에서 사용할 수 있는 작은 이미지(PNG, SVG, 주식 짤, 스티커 등)를
- *       다중 업로드(multi file upload, 드래그 앤 드롭 지원)/삭제/조회하고 태그 및 파일명을 변경하며
- *       마크다운 삽입 태그를 복사하는 관리 패널.
+ *       다중 업로드(드래그 앤 드롭, 클립보드 이미지 Ctrl+V 및 버튼 업로드 지원)/삭제/조회하고,
+ *       쉼표(,) 구분 다중 태그 분리 및 파일명을 변경하며 마크다운 삽입 태그를 복사하는 관리 패널.
  *       갤러리 카드 뷰와 AG Grid 테이블 뷰를 모두 지원하며, 썸네일 멀티 선택을 통한 일괄 태그 수정/삭제 및
  *       호버/선택 단축키(c: 복사, r: 이름수정, t: 태그수정, d: 다운로드, x: 삭제, Space: 선택/해제 토글)를 지원한다.
  *
@@ -23,6 +23,7 @@ import {
 } from 'ag-grid-community'
 import {
   Upload,
+  Clipboard,
   Trash2,
   Copy,
   Pencil,
@@ -38,8 +39,14 @@ import {
   X,
 } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
-import { formatFileSize, copyTextToClipboard } from '@/lib/utils'
-import { type StickerFile, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
+import { formatFileSize, copyTextToClipboard, formatYmd } from '@/lib/utils'
+import {
+  type StickerFile,
+  mediaDownloadUrl,
+  mediaLabel,
+  parseTags,
+  normalizeTags,
+} from '@/lib/mediaFile'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { useMessage } from '@/shared/hooks/useMessage'
@@ -50,12 +57,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/components/ui/dialog'
+import StickerSearchModal from '@/shared/components/editor/StickerSearchModal'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
 function getExt(filename: string): string {
   const idx = filename.lastIndexOf('.')
   return idx > 0 ? filename.slice(idx) : ''
+}
+
+function generateClipboardFileName(mimeType: string): string {
+  const now = new Date()
+  const ymd = formatYmd(now)
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  const ss = String(now.getSeconds()).padStart(2, '0')
+  const rand = Math.random().toString(36).substring(2, 6)
+  let ext = 'png'
+  if (mimeType.includes('jpeg') || mimeType.includes('jpg')) ext = 'jpg'
+  else if (mimeType.includes('webp')) ext = 'webp'
+  else if (mimeType.includes('gif')) ext = 'gif'
+  else if (mimeType.includes('svg')) ext = 'svg'
+  return `clipboard_${ymd}_${hh}${mm}${ss}_${rand}.${ext}`
 }
 
 export default function StickerManagePanel() {
@@ -66,6 +89,7 @@ export default function StickerManagePanel() {
   const [uploadTag, setUploadTag] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [webSearchOpen, setWebSearchOpen] = useState(false)
 
   // 단일 아이템 조작 모달 상태
   const [renameItem, setRenameItem] = useState<StickerFile | null>(null)
@@ -113,7 +137,9 @@ export default function StickerManagePanel() {
 
   // 태그 필터링 (클라이언트 보조 필터)
   const filteredItems = selectedTag
-    ? items.filter((item) => item.tag && item.tag.toLowerCase().includes(selectedTag.toLowerCase()))
+    ? items.filter((item) =>
+        parseTags(item.tag).some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
+      )
     : items
 
   // 멀티 선택 핸들러
@@ -141,31 +167,126 @@ export default function StickerManagePanel() {
     filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.fileId))
 
   // 업로드
-  async function handleUpload(files: FileList | File[] | null) {
-    if (!files || files.length === 0) return
-    setUploading(true)
-    const formData = new FormData()
-    for (let i = 0; i < files.length; i++) {
-      formData.append('files', files[i])
-    }
-    if (uploadTag.trim()) {
-      formData.append('tag', uploadTag.trim())
+  const handleUpload = useCallback(
+    async (files: FileList | File[] | null) => {
+      if (!files || files.length === 0) return
+      setUploading(true)
+      const formData = new FormData()
+      for (let i = 0; i < files.length; i++) {
+        formData.append('files', files[i])
+      }
+      const normalized = normalizeTags(uploadTag)
+      if (normalized) {
+        formData.append('tag', normalized)
+      }
+
+      try {
+        await apiClient.post('/files/stickers', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        queryClient.invalidateQueries({ queryKey: ['stickers'] })
+        queryClient.invalidateQueries({ queryKey: ['sticker-tags'] })
+        showMessage(`${files.length}개 파일이 업로드되었습니다.`, 'success')
+        setUploadTag('')
+      } catch {
+        showMessage('업로드 중 오류가 발생했습니다. (PNG, SVG, WEBP, GIF, JPG 다중 지원)', 'error')
+      } finally {
+        setUploading(false)
+      }
+    },
+    [uploadTag, queryClient, showMessage],
+  )
+
+  // 클립보드 버튼 업로드 핸들러
+  const handleClipboardUpload = useCallback(async () => {
+    if (!navigator.clipboard || !navigator.clipboard.read) {
+      showMessage(
+        '브라우저에서 클립보드 직접 읽기를 지원하지 않습니다. 업로드 영역을 클릭한 후 Ctrl+V 단축키를 눌러주세요.',
+        'info',
+      )
+      return
     }
 
     try {
-      await apiClient.post('/files/stickers', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      queryClient.invalidateQueries({ queryKey: ['stickers'] })
-      queryClient.invalidateQueries({ queryKey: ['sticker-tags'] })
-      showMessage(`${files.length}개 파일이 업로드되었습니다.`, 'success')
-      setUploadTag('')
-    } catch {
-      showMessage('업로드 중 오류가 발생했습니다. (PNG, SVG, WEBP, GIF, JPG 다중 지원)', 'error')
-    } finally {
-      setUploading(false)
+      const clipboardItems = await navigator.clipboard.read()
+      const files: File[] = []
+
+      for (const item of clipboardItems) {
+        const imageType = item.types.find((t) => t.startsWith('image/'))
+        if (imageType) {
+          const blob = await item.getType(imageType)
+          const filename = generateClipboardFileName(imageType)
+          files.push(new File([blob], filename, { type: imageType }))
+        }
+      }
+
+      if (files.length === 0) {
+        showMessage('클립보드에 복사된 이미지가 없습니다. 이미지를 복사(캡처)한 후 다시 시도해 주세요.', 'info')
+        return
+      }
+
+      await handleUpload(files)
+    } catch (err) {
+      console.warn('Clipboard read failed:', err)
+      showMessage(
+        '클립보드 이미지에 접근할 수 없습니다. 업로드 영역을 클릭한 후 Ctrl+V를 눌러 붙여넣어 보세요.',
+        'info',
+      )
     }
-  }
+  }, [handleUpload, showMessage])
+
+  // Ctrl+V 붙여넣기 핸들러 (이미지인 경우 파일 생성 후 업로드)
+  const handlePasteImages = useCallback(
+    (e: ClipboardEvent | React.ClipboardEvent) => {
+      const clipboardData = 'clipboardData' in e ? e.clipboardData : null
+      if (!clipboardData || !clipboardData.items || clipboardData.items.length === 0) {
+        return
+      }
+
+      const active = document.activeElement
+      const isInputActive =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active as HTMLElement)?.isContentEditable
+
+      if (isInputActive) {
+        const hasText = clipboardData.getData('text/plain')
+        if (hasText) {
+          return
+        }
+      }
+
+      const files: File[] = []
+      for (let i = 0; i < clipboardData.items.length; i++) {
+        const item = clipboardData.items[i]
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) {
+            const filename = generateClipboardFileName(file.type)
+            files.push(new File([file], filename, { type: file.type }))
+          }
+        }
+      }
+
+      if (files.length > 0) {
+        e.preventDefault()
+        handleUpload(files)
+      }
+    },
+    [handleUpload],
+  )
+
+  // 업로드 존 표시 상태일 때 전역 Ctrl+V 이미지 붙여넣기 수신
+  useEffect(() => {
+    if (!showUploadZone) return
+
+    const onWindowPaste = (e: ClipboardEvent) => {
+      handlePasteImages(e)
+    }
+
+    window.addEventListener('paste', onWindowPaste)
+    return () => window.removeEventListener('paste', onWindowPaste)
+  }, [showUploadZone, handlePasteImages])
 
   // 단일 삭제
   async function confirmSingleDelete() {
@@ -207,10 +328,11 @@ export default function StickerManagePanel() {
   // 일괄 태그 수정
   async function handleBatchTag() {
     if (selectedIds.size === 0) return
+    const normalized = normalizeTags(batchTagValue)
     try {
       await apiClient.patch('/files/stickers/batch-tag', {
         fileIds: Array.from(selectedIds),
-        tag: batchTagValue.trim(),
+        tag: normalized,
       })
       queryClient.invalidateQueries({ queryKey: ['stickers'] })
       queryClient.invalidateQueries({ queryKey: ['sticker-tags'] })
@@ -255,8 +377,9 @@ export default function StickerManagePanel() {
 
   async function handleTagEdit() {
     if (!tagEditItem) return
+    const normalized = normalizeTags(newTag)
     try {
-      await apiClient.patch(`/files/${tagEditItem.fileId}/tag`, { tag: newTag.trim() })
+      await apiClient.patch(`/files/${tagEditItem.fileId}/tag`, { tag: normalized })
       queryClient.invalidateQueries({ queryKey: ['stickers'] })
       queryClient.invalidateQueries({ queryKey: ['sticker-tags'] })
       showMessage('태그가 수정되었습니다.', 'success')
@@ -422,14 +545,21 @@ export default function StickerManagePanel() {
       field: 'tag',
       headerName: '태그',
       flex: 1.5,
-      minWidth: 120,
+      minWidth: 140,
       cellRenderer: (params: ICellRendererParams<StickerFile>) => {
-        const tag = params.value
-        if (!tag) return <span className="text-gray-400 text-xs">-</span>
+        const tags = parseTags(params.value)
+        if (tags.length === 0) return <span className="text-gray-400 text-xs">-</span>
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">
-            {tag}
-          </span>
+          <div className="flex flex-wrap items-center gap-1 h-full py-1">
+            {tags.map((t) => (
+              <span
+                key={t}
+                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800"
+              >
+                #{t}
+              </span>
+            ))}
+          </div>
         )
       },
     },
@@ -515,6 +645,16 @@ export default function StickerManagePanel() {
         </div>
         <div className="flex items-center gap-2">
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setWebSearchOpen(true)}
+            className="flex items-center gap-1.5 border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-medium"
+            title="웹(Bing/Google)에서 스티커 및 짤 검색"
+          >
+            <Sparkles className="w-4 h-4 text-amber-600" />
+            웹에서 찾기
+          </Button>
+          <Button
             variant={showUploadZone ? 'navy' : 'outline'}
             size="sm"
             onClick={() => setShowUploadZone((prev) => !prev)}
@@ -547,6 +687,8 @@ export default function StickerManagePanel() {
       {/* 업로드 존 (드래그 앤 드롭 및 다중 파일 지원, '업로드' 버튼 클릭 시 토글) */}
       {showUploadZone && (
         <div
+          tabIndex={0}
+          onPaste={handlePasteImages}
           onDragOver={(e) => {
             e.preventDefault()
             setIsDragging(true)
@@ -559,7 +701,7 @@ export default function StickerManagePanel() {
               handleUpload(e.dataTransfer.files)
             }
           }}
-          className={`p-4 border-2 border-dashed rounded-lg transition-colors flex flex-col md:flex-row items-center justify-between gap-4 ${
+          className={`p-4 border-2 border-dashed rounded-lg transition-colors flex flex-col md:flex-row items-center justify-between gap-4 outline-hidden focus:ring-2 focus:ring-amber-400 ${
             isDragging ? 'border-amber-500 bg-amber-100/70' : 'border-amber-300 bg-amber-50/50'
           }`}
         >
@@ -569,22 +711,45 @@ export default function StickerManagePanel() {
             </div>
             <div>
               <p className="text-sm font-medium text-gray-800">
-                새 스티커/짤 업로드 (드래그 앤 드롭 & 다중 파일 지원)
+                새 스티커/짤 업로드 (드래그 앤 드롭, Ctrl+V 붙여넣기 지원)
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
-                PNG, SVG, WEBP, GIF, JPG 파일을 여러 개 드래그하여 놓거나 선택해 일괄 업로드할 수 있습니다.
+                PNG, SVG, WEBP, GIF, JPG 파일을 끌어다 놓거나, 복사한 이미지를 Ctrl+V로 붙여넣어 일괄 업로드할 수 있습니다.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto">
             <Input
-              placeholder="업로드 태그 (예: 주식, 떡상)"
+              placeholder="업로드 태그 (쉼표 구분, 예: 감정, 기쁨)"
               value={uploadTag}
               onChange={(e) => setUploadTag(e.target.value)}
-              className="w-48 h-9 text-sm bg-white"
+              className="w-56 h-9 text-sm bg-white"
             />
             <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleClipboardUpload}
+              disabled={uploading}
+              className="whitespace-nowrap border-amber-300 bg-white hover:bg-amber-100 text-amber-900 flex items-center gap-1.5"
+            >
+              <Clipboard className="w-4 h-4 text-amber-600" />
+              클립보드에서 업로드
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setWebSearchOpen(true)}
+              className="whitespace-nowrap border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 flex items-center gap-1.5 font-medium"
+              title="웹(Bing/Google)에서 스티커 및 짤 검색"
+            >
+              <Sparkles className="w-4 h-4 text-amber-600" />
+              웹에서 찾기
+            </Button>
+            <Button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
               size="sm"
@@ -664,7 +829,9 @@ export default function StickerManagePanel() {
               전체 ({items.length})
             </button>
             {allTags.map((tag) => {
-              const count = items.filter((i) => i.tag && i.tag.includes(tag)).length
+              const count = items.filter((i) =>
+                parseTags(i.tag).some((t) => t.toLowerCase() === tag.toLowerCase()),
+              ).length
               return (
                 <button
                   key={tag}
@@ -822,15 +989,25 @@ export default function StickerManagePanel() {
                     <p className="text-xs font-semibold text-gray-800 truncate" title={item.orgFileName}>
                       {mediaLabel(item)}
                     </p>
-                    <div className="flex items-center justify-between text-[11px] text-gray-400 mt-1">
-                      <span>{formatFileSize(item.fileSize)}</span>
-                      {item.tag ? (
-                        <span className="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded text-[10px] font-medium truncate max-w-[90px]">
-                          #{item.tag}
-                        </span>
-                      ) : (
-                        <span className="text-gray-300">-</span>
-                      )}
+                    <div className="flex items-center justify-between text-[11px] text-gray-400 mt-1 gap-1">
+                      <span className="shrink-0">{formatFileSize(item.fileSize)}</span>
+                      {(() => {
+                        const tags = parseTags(item.tag)
+                        if (tags.length === 0) return <span className="text-gray-300">-</span>
+                        return (
+                          <div className="flex flex-wrap gap-1 justify-end max-w-[130px]">
+                            {tags.map((t) => (
+                              <span
+                                key={t}
+                                className="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded text-[10px] font-medium truncate max-w-[70px]"
+                                title={t}
+                              >
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        )
+                      })()}
                     </div>
                   </div>
 
@@ -896,7 +1073,9 @@ export default function StickerManagePanel() {
         /* AG Grid 목록 뷰 */
         <div className="ag-theme-alpine w-full h-[520px] rounded-lg border overflow-hidden bg-white">
           <AgGridReact
+            theme="legacy"
             rowData={filteredItems}
+            getRowId={(params) => String(params.data.fileId)}
             columnDefs={columnDefs}
             rowHeight={48}
             animateRows
@@ -957,13 +1136,13 @@ export default function StickerManagePanel() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-xs text-gray-500">
-              쉼표 또는 키워드로 구분하여 입력할 수 있습니다 (예: 주식, 떡상, 삼성전자).
+              쉼표로 구분하여 여러 태그를 입력할 수 있습니다 (예: 감정, 기쁨).
             </p>
             <Input
               value={newTag}
               onChange={(e) => setNewTag(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleTagEdit()}
-              placeholder="태그 입력"
+              placeholder="태그 입력 (쉼표 구분, 예: 감정, 기쁨)"
               autoFocus
             />
           </div>
@@ -993,7 +1172,7 @@ export default function StickerManagePanel() {
               value={batchTagValue}
               onChange={(e) => setBatchTagValue(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleBatchTag()}
-              placeholder="일괄 적용할 태그 입력 (예: 주식, 밈)"
+              placeholder="일괄 적용할 태그 입력 (쉼표 구분, 예: 주식, 밈)"
               autoFocus
             />
           </div>
@@ -1073,7 +1252,15 @@ export default function StickerManagePanel() {
               </div>
               <div className="text-xs text-gray-500 flex items-center justify-between w-full">
                 <span>크기: {formatFileSize(previewItem.fileSize)}</span>
-                {previewItem.tag && <span className="text-amber-700 font-medium">#{previewItem.tag}</span>}
+                {parseTags(previewItem.tag).length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {parseTags(previewItem.tag).map((t) => (
+                      <span key={t} className="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded text-xs font-medium">
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1093,6 +1280,12 @@ export default function StickerManagePanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <StickerSearchModal
+        open={webSearchOpen}
+        onClose={() => setWebSearchOpen(false)}
+        defaultTag={uploadTag}
+      />
     </div>
   )
 }

@@ -12,6 +12,7 @@ import {
   Link2,
   Presentation,
 } from 'lucide-react'
+import { getApiFullBaseUrl } from '@/lib/apiClient'
 import type { ApNode } from '../types/apnode'
 
 export function isImage(node: ApNode): boolean {
@@ -20,6 +21,15 @@ export function isImage(node: ApNode): boolean {
 
 export function canView(node: ApNode): boolean {
   return node.nodeType === 'F' || node.nodeType === 'L'
+}
+
+export function getPublicFileUrl(node: ApNode | null | undefined): string {
+  if (!node) return ''
+  if (node.publicUrl) return node.publicUrl
+  if (node.shareKey) {
+    return `${getApiFullBaseUrl()}/public/files/${node.shareKey}/${encodeURIComponent(node.name)}`
+  }
+  return ''
 }
 
 export function getNodeIcon(node: ApNode) {

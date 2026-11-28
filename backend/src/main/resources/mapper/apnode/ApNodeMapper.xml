@@ -8,7 +8,8 @@
     <sql id="selectColumns">
         id, node_type, parent_id, name, depth,
         is_deleted as deleted, delete_dt, create_dt, modify_dt,
-        child_count, total_size, link_target_id
+        child_count, total_size, link_target_id,
+        is_public, share_key, public_view_count
     </sql>
 
     <insert id="insertNode">
@@ -152,5 +153,26 @@
         ORDER BY node_type ASC, name ASC
         LIMIT 100
     </select>
+
+    <select id="selectByShareKey" resultType="kr.co.kalpa.pcms.domain.apnode.entity.ApNode">
+        SELECT <include refid="selectColumns"/>
+        FROM cms.ap_node
+        WHERE share_key = #{shareKey}
+          AND is_deleted = FALSE
+        LIMIT 1
+    </select>
+
+    <update id="updatePublicStatus">
+        UPDATE cms.ap_node
+        SET is_public = #{isPublic},
+            share_key = #{shareKey}
+        WHERE id = CAST(#{id} AS UUID)
+    </update>
+
+    <update id="incrementPublicViewCount">
+        UPDATE cms.ap_node
+        SET public_view_count = public_view_count + 1
+        WHERE id = CAST(#{id} AS UUID)
+    </update>
 
 </mapper>

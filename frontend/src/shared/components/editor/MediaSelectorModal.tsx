@@ -20,11 +20,19 @@ import { Video, Music, Youtube, UploadCloud, AlertCircle, Sparkles, Search } fro
 import { apiClient } from '@/lib/apiClient'
 import { formatFileSize } from '@/lib/utils'
 import { extractYouTubeId } from '@/lib/youtube'
-import { type MediaFile, type StickerFile, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
+import {
+  type MediaFile,
+  type StickerFile,
+  mediaDownloadUrl,
+  mediaLabel,
+  parseTags,
+  normalizeTags,
+} from '@/lib/mediaFile'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { useMessage } from '@/shared/hooks/useMessage'
+import StickerSearchModal from '@/shared/components/editor/StickerSearchModal'
 
 export type WrapMode = 'none' | 'left' | 'right'
 
@@ -53,6 +61,7 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const [selectedStickerTag, setSelectedStickerTag] = useState<string | null>(null)
   const [uploadStickerTag, setUploadStickerTag] = useState('')
   const [isDraggingSticker, setIsDraggingSticker] = useState(false)
+  const [isWebStickerModalOpen, setIsWebStickerModalOpen] = useState(false)
   const [ytUrl, setYtUrl] = useState('')
   const [ytTitle, setYtTitle] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -86,7 +95,9 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const ytId = extractYouTubeId(ytUrl)
 
   const filteredStickers = selectedStickerTag
-    ? stickers.filter((item) => item.tag && item.tag.toLowerCase().includes(selectedStickerTag.toLowerCase()))
+    ? stickers.filter((item) =>
+        parseTags(item.tag).some((t) => t.toLowerCase() === selectedStickerTag.toLowerCase()),
+      )
     : stickers
 
   function switchTab(next: Tab) {
@@ -117,8 +128,9 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
       for (let i = 0; i < files.length; i++) {
         formData.append('files', files[i])
       }
-      if (uploadStickerTag.trim()) {
-        formData.append('tag', uploadStickerTag.trim())
+      const normalized = normalizeTags(uploadStickerTag)
+      if (normalized) {
+        formData.append('tag', normalized)
       }
       await apiClient.post('/files/stickers', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -158,7 +170,8 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const canInsert = tab === 'youtube' ? !!ytId : tab === 'sticker' ? !!selectedSticker : !!selected
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <>
+      <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -193,14 +206,27 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
             <div className="flex flex-col gap-3">
               {/* 검색 및 태그 필터 */}
               <div className="flex flex-col gap-1.5">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-gray-400" />
-                  <Input
-                    placeholder="스티커/태그 검색..."
-                    value={stickerSearch}
-                    onChange={(e) => setStickerSearch(e.target.value)}
-                    className="pl-8 h-8 text-xs bg-white"
-                  />
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-gray-400" />
+                    <Input
+                      placeholder="스티커/태그 검색..."
+                      value={stickerSearch}
+                      onChange={(e) => setStickerSearch(e.target.value)}
+                      className="pl-8 h-8 text-xs bg-white"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsWebStickerModalOpen(true)}
+                    className="h-8 text-xs border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 shrink-0 flex items-center gap-1 font-medium"
+                    title="웹(Bing/Google)에서 스티커/짤 검색 후 바로 삽입"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                    웹 스티커 찾기
+                  </Button>
                 </div>
                 {stickerTags.length > 0 && (
                   <div className="flex items-center gap-1 overflow-x-auto py-0.5 text-[11px]">
@@ -269,10 +295,10 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
                 <div className="flex items-center gap-1.5 w-full sm:w-auto">
                   <Input
-                    placeholder="태그 (예: 주식)"
+                    placeholder="태그 (예: 감정, 기쁨)"
                     value={uploadStickerTag}
                     onChange={(e) => setUploadStickerTag(e.target.value)}
-                    className="h-7 text-xs w-28 bg-white"
+                    className="h-7 text-xs w-32 bg-white"
                   />
                   <input
                     ref={stickerFileInputRef}
@@ -402,10 +428,14 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                     <p className="text-xs font-semibold text-gray-800 truncate">{selectedSticker.orgFileName}</p>
                     <div className="flex items-center gap-2 text-[10px] text-gray-500 mt-0.5">
                       <span>{formatFileSize(selectedSticker.fileSize)}</span>
-                      {selectedSticker.tag && (
-                        <span className="text-indigo-600 font-medium bg-indigo-100/70 px-1 rounded">
-                          #{selectedSticker.tag}
-                        </span>
+                      {parseTags(selectedSticker.tag).length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {parseTags(selectedSticker.tag).map((t) => (
+                            <span key={t} className="text-indigo-600 font-medium bg-indigo-100/70 px-1 rounded">
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
                       )}
                       <span className="text-slate-400">|</span>
                       <span className="text-indigo-700 font-medium">
@@ -514,5 +544,22 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
         </div>
       </DialogContent>
     </Dialog>
+
+    <StickerSearchModal
+      open={isWebStickerModalOpen}
+      onClose={() => setIsWebStickerModalOpen(false)}
+      defaultTag={uploadStickerTag}
+      onInsert={(savedSticker) => {
+        setIsWebStickerModalOpen(false)
+        onSelect({
+          type: 'sticker',
+          url: mediaDownloadUrl(savedSticker),
+          label: mediaLabel(savedSticker),
+          wrap: wrapMode,
+        })
+        onClose()
+      }}
+    />
+  </>
   )
 }

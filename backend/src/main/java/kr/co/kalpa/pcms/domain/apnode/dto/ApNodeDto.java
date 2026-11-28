@@ -1,8 +1,10 @@
 package kr.co.kalpa.pcms.domain.apnode.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
@@ -35,4 +37,11 @@ public class ApNodeDto {
     private String contentType;
     private Integer width;
     private Integer height;
+
+    // Lombok의 isPublic() getter를 Jackson이 "public"으로 잘못 축약하는 문제 방지
+    @Getter(onMethod_ = @JsonProperty("isPublic"))
+    private boolean isPublic;
+    private String shareKey;
+    private int publicViewCount;
+    private String publicUrl;
 }

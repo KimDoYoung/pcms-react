@@ -82,6 +82,7 @@ public class SecurityConfig {
                     new AntPathRequestMatcher("/wisdom/**"),
                     new AntPathRequestMatcher("/files/*/download"),
                     new AntPathRequestMatcher("/files/*/download/**"),
+                    new AntPathRequestMatcher("/public/files/**", "GET"),
                     new AntPathRequestMatcher("/files/pdf-convert"),
                     new AntPathRequestMatcher("/files/pdf-convert/**"),
                     new AntPathRequestMatcher("/utility/**"),

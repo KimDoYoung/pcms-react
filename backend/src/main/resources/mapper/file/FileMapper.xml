@@ -76,11 +76,12 @@
     </select>
 
     <select id="selectDistinctStickerTags" resultType="String">
-        SELECT DISTINCT tag
-        FROM cms.files
+        SELECT DISTINCT trim(t) AS tag
+        FROM cms.files,
+             unnest(string_to_array(tag, ',')) AS t
         WHERE file_category = 'STICKER'
           AND tag IS NOT NULL
-          AND trim(tag) != ''
+          AND trim(t) != ''
         ORDER BY tag ASC
     </select>
 

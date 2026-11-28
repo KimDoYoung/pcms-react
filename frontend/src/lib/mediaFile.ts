@@ -28,3 +28,22 @@ export function mediaLabel(item: MediaFile | StickerFile): string {
   const dot = item.orgFileName.lastIndexOf('.')
   return dot > 0 ? item.orgFileName.slice(0, dot) : item.orgFileName
 }
+
+/**
+ * 쉼표(,)로 구분된 태그 문자열을 개별 태그 배열로 파싱합니다.
+ */
+export function parseTags(tagStr?: string | null): string[] {
+  if (!tagStr) return []
+  return tagStr
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+}
+
+/**
+ * 입력된 태그 문자열을 중복 제거 및 쉼표+공백 포맷으로 정규화합니다.
+ */
+export function normalizeTags(tagStr: string): string {
+  return Array.from(new Set(parseTags(tagStr))).join(', ')
+}
+

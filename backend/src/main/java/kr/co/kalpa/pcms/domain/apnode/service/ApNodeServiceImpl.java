@@ -420,6 +420,67 @@ public class ApNodeServiceImpl implements ApNodeService {
         }
     }
 
+    @Override
+    @Transactional
+    public ApNodeDto updatePublicStatus(String id, boolean isPublic) {
+        ApNode node = findNode(id);
+        String shareKey = node.getShareKey();
+        if (isPublic && (shareKey == null || shareKey.isBlank())) {
+            shareKey = generateShareKey();
+        }
+        apNodeMapper.updatePublicStatus(id, isPublic, shareKey);
+        return resolveNodeDto(findNode(id));
+    }
+
+    @Override
+    @Transactional
+    public ApNodeDto regenerateShareKey(String id) {
+        ApNode node = findNode(id);
+        String newKey = generateShareKey();
+        apNodeMapper.updatePublicStatus(id, true, newKey);
+        return resolveNodeDto(findNode(id));
+    }
+
+    @Override
+    @Transactional
+    public FileDownloadDto getFileByShareKey(String shareKey) {
+        ApNode node = apNodeMapper.selectByShareKey(shareKey)
+                .orElseThrow(() -> new IllegalArgumentException("공개된 파일을 찾을 수 없습니다: " + shareKey));
+
+        if (!node.isPublic()) {
+            throw new IllegalStateException("해당 파일은 비공개 상태입니다.");
+        }
+
+        apNodeMapper.incrementPublicViewCount(node.getId());
+
+        final String targetNodeId = ("L".equals(node.getNodeType()) && node.getLinkTargetId() != null)
+                ? node.getLinkTargetId()
+                : node.getId();
+
+        ApFile apFile = apFileMapper.selectByNodeId(targetNodeId)
+                .orElseThrow(() -> new IllegalArgumentException("파일 정보를 찾을 수 없습니다: " + targetNodeId));
+
+        return FileDownloadDto.builder()
+                .savedPath(apFile.getSavedPath())
+                .originalName(apFile.getOriginalName())
+                .contentType(apFile.getContentType())
+                .fileSize(apFile.getFileSize())
+                .build();
+    }
+
+    private String generateShareKey() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
+    private String buildPublicUrl(String shareKey, String filename) {
+        String base = apnodeBaseUrl.replace("/apnodes/", "/public/files/");
+        if (!base.endsWith("/")) {
+            base += "/";
+        }
+        String encodedName = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+        return base + shareKey + "/" + encodedName;
+    }
+
     /**
      * startId 노드부터 루트까지 조상 전체에 delta를 전파한다.
      */
@@ -476,6 +537,10 @@ public class ApNodeServiceImpl implements ApNodeService {
                 .childCount(node.getChildCount())
                 .totalSize(node.getTotalSize())
                 .linkTargetId(node.getLinkTargetId())
+                .isPublic(node.isPublic())
+                .shareKey(node.getShareKey())
+                .publicViewCount(node.getPublicViewCount())
+                .publicUrl(node.isPublic() && node.getShareKey() != null ? buildPublicUrl(node.getShareKey(), node.getName()) : null)
                 .build();
     }
 
