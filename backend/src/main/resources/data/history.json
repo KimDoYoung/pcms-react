@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.3.3",
+    "date": "2026-11-28",
+    "revisions": [
+      "보안: 화면 경로와 겹쳐 인증 없이 열려 있던 API(장비/일지/게시글/할일/격언/에셋 등) 인증 필수로 변경",
+      "SPA 화면 새로고침은 SpaForwardFilter로 index.html 전달"
+    ]
+  },
+  {
     "version": "0.3.2",
     "date": "2026-11-28",
     "revisions": [
