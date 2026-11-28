@@ -119,7 +119,7 @@ export default function DiaryPage() {
   const keyword = searchParams.get('keyword') ?? ''
   const startYmd = searchParams.get('startYmd') ?? defaultStartYmd
   const endYmd = searchParams.get('endYmd') ?? today
-  const sort = (searchParams.get('sort') ?? 'asc') as 'asc' | 'desc'
+  const sort = (searchParams.get('sort') ?? 'desc') as 'asc' | 'desc'
 
   const [form, setForm] = useState({ startYmd, endYmd, keyword, sort })
   const [showPicker, setShowPicker] = useState(false)
@@ -190,7 +190,7 @@ export default function DiaryPage() {
   }
 
   function handleReset() {
-    setForm({ startYmd: defaultStartYmd, endYmd: today, keyword: '', sort: 'asc' })
+    setForm({ startYmd: defaultStartYmd, endYmd: today, keyword: '', sort: 'desc' })
     setSearchParams({})
   }
 
