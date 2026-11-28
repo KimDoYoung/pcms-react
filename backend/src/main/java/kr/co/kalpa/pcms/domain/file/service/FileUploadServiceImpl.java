@@ -1,4 +1,5 @@
 package kr.co.kalpa.pcms.domain.file.service;
+import kr.co.kalpa.pcms.common.security.UrlSigner;
 import kr.co.kalpa.pcms.domain.file.entity.FileMatch;
 import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
 import kr.co.kalpa.pcms.domain.file.dto.AttachmentDto;
@@ -39,6 +40,7 @@ public class FileUploadServiceImpl implements FileUploadService {
 
     private final FileProperties fileProperties;
     private final FileMapper fileMapper;
+    private final UrlSigner urlSigner;
 
     @Override
     public ProcessResult processEditorImages(String content) {
@@ -380,6 +382,7 @@ public class FileUploadServiceImpl implements FileUploadService {
                         .orgFileName(f.getOrgFileName())
                         .fileSize(f.getFileSize())
                         .mimeType(f.getMimeType())
+                        .signedQuery(urlSigner.signQuery(FileDownloadAccess.signPath(f.getFileId())))
                         .build())
                 .toList();
     }

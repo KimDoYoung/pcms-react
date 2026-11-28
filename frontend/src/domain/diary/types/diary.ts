@@ -2,6 +2,7 @@ export interface AttachmentDto {
   fileId: number
   orgFileName: string
   fileSize: number
+  signedQuery?: string
   mimeType: string
 }
 

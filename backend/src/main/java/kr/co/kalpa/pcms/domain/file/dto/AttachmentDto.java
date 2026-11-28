@@ -14,4 +14,6 @@ public class AttachmentDto {
     private String orgFileName;
     private long fileSize;
     private String mimeType;
+    /** 로그인 토큰 없이 여는 다운로드/AView 링크용 서명 쿼리 (exp=...&sig=...) */
+    private String signedQuery;
 }

@@ -2,6 +2,7 @@ package kr.co.kalpa.pcms.domain.file.controller;
 
 import kr.co.kalpa.pcms.common.config.FileProperties;
 import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
+import kr.co.kalpa.pcms.domain.file.service.FileDownloadAccess;
 import kr.co.kalpa.pcms.domain.file.service.FileMapper;
 import kr.co.kalpa.pcms.domain.file.service.FileUploadService;
 import kr.co.kalpa.pcms.domain.file.service.PdfService;
@@ -55,6 +56,7 @@ public class FileController {
     private final FileProperties fileProperties;
     private final PdfService pdfService;
     private final WebImageSearchService webImageSearchService;
+    private final FileDownloadAccess fileDownloadAccess;
 
 
     @PostMapping(value = "/editor-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -206,14 +208,22 @@ public class FileController {
     }
 
     @GetMapping("/{fileId}/download/{filename:.+}")
-    public ResponseEntity<Resource> downloadWithName(@PathVariable Long fileId, @PathVariable String filename) {
-        return download(fileId);
+    public ResponseEntity<Resource> downloadWithName(
+            @PathVariable Long fileId, @PathVariable String filename,
+            @RequestParam(required = false) String exp, @RequestParam(required = false) String sig) {
+        return download(fileId, exp, sig);
     }
 
     @GetMapping("/{fileId}/download")
-    public ResponseEntity<Resource> download(@PathVariable Long fileId) {
+    public ResponseEntity<Resource> download(
+            @PathVariable Long fileId,
+            @RequestParam(required = false) String exp, @RequestParam(required = false) String sig) {
         CmsFile file = fileMapper.selectFileById(fileId);
         if (file == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!fileDownloadAccess.canDownload(file, exp, sig)) {
+            // 존재 여부를 숨기기 위해 없는 파일과 같은 응답
             return ResponseEntity.notFound().build();
         }
 
