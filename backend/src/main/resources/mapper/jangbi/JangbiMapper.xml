@@ -50,8 +50,9 @@
         DELETE FROM cms.jangbi WHERE id = #{id}
     </delete>
 
+    <!-- spec은 본문 HTML에 base64 이미지가 포함되어 수 MB에 달하므로 목록에서는 제외 -->
     <select id="selectJangbiList" resultType="kr.co.kalpa.pcms.domain.jangbi.entity.Jangbi">
-        SELECT id, ymd, item, location, cost, spec, lvl, modify_dt as modifyDt,
+        SELECT id, ymd, item, location, cost, lvl, modify_dt as modifyDt,
                (SELECT count(*) FROM cms.file_match fm
                 WHERE fm.table_name = 'jangbi' AND fm.target_id = j.id
                   AND fm.file_type = 'attachment') as attachmentCount

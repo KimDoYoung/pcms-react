@@ -5,6 +5,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/apiClient'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Input } from '@/shared/components/ui/input'
+import { Button } from '@/shared/components/ui/button'
+import { CalendarRange, List, Save } from 'lucide-react'
+import { format } from 'date-fns'
+import { formatDate, formatYmd } from '@/lib/utils'
+import { DateRangeSetter } from '@/shared/components/DateRangeSetter'
 import ButtonsOfEdit from '@/shared/components/ButtonsOfEdit'
 import ContentEditor from '@/shared/components/editor/ContentEditor'
 import AttachmentUploader from '@/shared/components/AttachmentUploader'
@@ -24,6 +29,7 @@ export default function JangbiEditPage() {
   })
 
   const [form, setForm] = useState({
+    ymd: '',
     item: '',
     location: '',
     cost: '',
@@ -35,11 +41,13 @@ export default function JangbiEditPage() {
   const [newFiles, setNewFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
   const [formReady, setFormReady] = useState(false)
+  const [showPicker, setShowPicker] = useState(false)
 
   // 데이터 로드 후 폼 세팅
   useEffect(() => {
     if (!jangbi) return
     setForm({
+      ymd: formatDate(jangbi.ymd, false),
       item: jangbi.item,
       location: jangbi.location ?? '',
       cost: jangbi.cost != null ? String(jangbi.cost) : '',
@@ -60,6 +68,7 @@ export default function JangbiEditPage() {
   }
 
   const handleSubmit = useCallback(async () => {
+    if (!form.ymd) { showMessage('구입일을 입력하세요.', 'error'); return }
     if (!form.item.trim()) { showMessage('품목을 입력하세요.', 'error'); return }
     if (!jangbi) return
 
@@ -67,7 +76,7 @@ export default function JangbiEditPage() {
     try {
       const payload = {
         id: jangbi.id,
-        ymd: jangbi.ymd,
+        ymd: formatYmd(form.ymd),
         item: form.item,
         location: form.location || null,
         cost: form.cost ? Number(form.cost) : null,
@@ -128,22 +137,53 @@ export default function JangbiEditPage() {
     <div className="min-h-screen bg-gray-50">
       <Toolbar />
       <main className="container mx-auto px-6 py-6">
-        <h1 className="text-xl font-bold text-gray-800 mb-6">✏️ 장비 수정</h1>
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-xl font-bold text-gray-800">✏️ 장비 수정</h1>
+          <div className="flex gap-2 shrink-0">
+            <Button variant="cancel" onClick={() => navigate('/jangbi')}>
+              <List /> 목록으로
+            </Button>
+            <Button variant="action" onClick={handleSubmit} disabled={saving || !form.item.trim()}>
+              <Save />
+              {saving ? '저장 중...' : '저장'}
+            </Button>
+          </div>
+        </div>
 
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100">
 
           {/* 기본 정보 */}
           <div className="px-6 py-5 grid grid-cols-1 sm:grid-cols-6 gap-5">
 
-            {/* 구입일 (변경 불가) */}
+            {/* 구입일 */}
             <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <label className="text-sm font-medium text-gray-700">구입일</label>
-              <Input
-                type="date"
-                value={jangbi ? `${jangbi.ymd.slice(0,4)}-${jangbi.ymd.slice(4,6)}-${jangbi.ymd.slice(6,8)}` : ''}
-                disabled
-                className="bg-gray-50 text-gray-500 cursor-not-allowed"
-              />
+              <label className="text-sm font-medium text-gray-700">
+                구입일 <span className="text-red-500">*</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="date"
+                  value={form.ymd}
+                  onChange={(e) => set('ymd', e.target.value)}
+                />
+                <div className="relative">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setShowPicker((v) => !v)}
+                    title="날짜 빠른 선택"
+                  >
+                    <CalendarRange className="w-4 h-4" />
+                  </Button>
+                  {showPicker && (
+                    <DateRangeSetter
+                      onRangeChange={(start) => set('ymd', format(start, 'yyyy-MM-dd'))}
+                      onClose={() => setShowPicker(false)}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* 만족도 */}
