@@ -16,6 +16,9 @@
  * 이모지/상용구/이미지삽입/미디어삽입/한자변환, 모든 서식 제거, 글자색·배경색 스와치.
  * 화면 경계에 가까우면 메뉴 위치가 자동 보정된다.
  *
+ * 이미지: Ctrl+V 붙여넣기와 툴바 이미지 삽입 모두 /files/editor-image로 업로드한 뒤 URL만 본문에 넣는다.
+ * (그 외 경로로 들어온 base64 이미지는 백엔드 저장 시 processEditorImages가 파일로 분리한다.)
+ *
  * 날짜/카테고리 전환처럼 외부에서 내용을 통째로 바꿔야 할 때는
  * key prop을 바꿔 컴포넌트를 재마운트하면 syncedRef가 초기화되어 새 값이 반영된다.
  *   <ContentEditor key={diaryDate} value={content} onChange={setContent} />
@@ -39,7 +42,7 @@ import TipTapMenuBar, { type TipTapMenuBarHandle } from '@/shared/components/edi
 import EditorContextMenu, { type EditorContextMenuEntry } from '@/shared/components/editor/EditorContextMenu'
 import ColorSwatchRow from '@/shared/components/editor/ColorSwatchRow'
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS } from '@/shared/components/editor/editorColors'
-import { apiClient } from '@/lib/apiClient'
+import { uploadEditorImage } from '@/shared/components/editor/editorImageUpload'
 
 interface Props {
   value: string
@@ -128,11 +131,8 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
             const file = item.getAsFile()
             if (!file) continue
             console.log('[ContentEditor] image paste detected:', file.name, file.type, file.size)
-            const formData = new FormData()
-            formData.append('file', file)
-            apiClient
-              .post<{ url: string }>('/files/editor-image', formData)
-              .then(({ url }) => {
+            uploadEditorImage(file)
+              .then((url) => {
                 editorRef.current?.chain().focus().setImage({ src: url }).run()
               })
               .catch((err) => {

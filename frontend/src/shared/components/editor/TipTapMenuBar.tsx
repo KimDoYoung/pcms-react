@@ -6,6 +6,7 @@
  *   ContentEditor.tsx 안에서만 사용된다 (독립 사용 비권장, editor 인스턴스에 강하게 결합).
  *   ref로 넘긴 TipTapMenuBarHandle을 통해 ContentEditor의 우클릭 컨텍스트 메뉴에서
  *   이모지/미디어/이미지삽입/한자 팝업을 동일하게 열 수 있다.
+ *   이미지삽입은 파일을 서버에 업로드하고 반환된 URL을 본문에 넣는다 (base64 미사용).
  *
  * props:
  *   - editor : useEditor()로 생성된 TipTap 에디터 인스턴스
@@ -31,6 +32,7 @@ import MediaSelectorModal, { type MediaSelectPayload } from '@/shared/components
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS, getNextColor } from '@/shared/components/editor/editorColors'
 import { FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_DEFAULT, FONT_SIZE_STEP, EMOJI_FONT_SIZE } from '@/shared/components/editor/editorFontSize'
 import { formatDate } from '@/lib/utils'
+import { uploadEditorImage } from '@/shared/components/editor/editorImageUpload'
 import type { AssetType } from '@/domain/asset/types/asset'
 import {
   Popover,
@@ -237,13 +239,14 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
   }
 
   function insertImageFile(file: File) {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const src = e.target?.result as string
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ;(editor?.chain().focus() as any).setImage({ src }).run()
-    }
-    reader.readAsDataURL(file)
+    uploadEditorImage(file)
+      .then((src) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(editor?.chain().focus() as any).setImage({ src }).run()
+      })
+      .catch((err) => {
+        console.error('[TipTapMenuBar] image upload failed:', err)
+      })
   }
 
   const btn = (content: ReactNode, action: () => boolean, active?: boolean, title?: string, key?: string | number) => (

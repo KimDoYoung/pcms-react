@@ -24,22 +24,30 @@ public class JangbiServiceImpl implements JangbiService {
 
     private static final String TABLE_NAME = "jangbi";
     private static final String FILE_TYPE_ATTACH = "attachment";
+    private static final String FILE_TYPE_IMAGE = "editor-image";
 
     private final JangbiMapper jangbiMapper;
     private final FileUploadService fileUploadService;
 
     @Override
     public Long register(JangbiDto jangbiDto, List<MultipartFile> attachments) {
+        FileUploadService.ProcessResult imageResult =
+                fileUploadService.processEditorImages(jangbiDto.getSpec());
+
         Jangbi jangbi = Jangbi.builder()
                 .ymd(jangbiDto.getYmd())
                 .item(jangbiDto.getItem())
                 .location(jangbiDto.getLocation())
                 .cost(jangbiDto.getCost())
-                .spec(jangbiDto.getSpec())
+                .spec(imageResult.content())
                 .lvl(jangbiDto.getLvl() != null ? jangbiDto.getLvl() : "2")
                 .build();
         jangbiMapper.insertJangbi(jangbi);
         Long jangbiId = jangbi.getId();
+
+        if (!imageResult.fileIds().isEmpty()) {
+            fileUploadService.linkFiles(TABLE_NAME, jangbiId, imageResult.fileIds(), FILE_TYPE_IMAGE);
+        }
 
         List<Long> attachFileIds = saveAttachments(attachments);
         if (!attachFileIds.isEmpty()) {
@@ -63,16 +71,23 @@ public class JangbiServiceImpl implements JangbiService {
             fileUploadService.deleteAttachments(jangbiDto.getDeletedAttachmentIds());
         }
 
+        FileUploadService.ProcessResult imageResult =
+                fileUploadService.processEditorImages(jangbiDto.getSpec());
+
         Jangbi jangbi = Jangbi.builder()
                 .id(jangbiDto.getId())
                 .ymd(jangbiDto.getYmd())
                 .item(jangbiDto.getItem())
                 .location(jangbiDto.getLocation())
                 .cost(jangbiDto.getCost())
-                .spec(jangbiDto.getSpec())
+                .spec(imageResult.content())
                 .lvl(jangbiDto.getLvl())
                 .build();
         jangbiMapper.updateJangbi(jangbi);
+
+        if (!imageResult.fileIds().isEmpty()) {
+            fileUploadService.linkFiles(TABLE_NAME, jangbiDto.getId(), imageResult.fileIds(), FILE_TYPE_IMAGE);
+        }
 
         List<Long> attachFileIds = saveAttachments(attachments);
         if (!attachFileIds.isEmpty()) {

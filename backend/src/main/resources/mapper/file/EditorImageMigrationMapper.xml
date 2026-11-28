@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.co.kalpa.pcms.domain.file.migration.EditorImageMigrationMapper">
+
+    <!-- table/column은 서비스 화이트리스트로 검증된 값만 들어온다 -->
+    <select id="selectIdsWithBase64" resultType="long">
+        SELECT id FROM cms.${table}
+        WHERE ${column} LIKE '%src="data:image/%'
+        ORDER BY id
+    </select>
+
+    <select id="selectContent" resultType="string">
+        SELECT ${column} FROM cms.${table} WHERE id = #{id}
+    </select>
+
+    <!-- 본문 이미지 저장 방식만 바뀌므로 modify_dt는 갱신하지 않는다 -->
+    <update id="updateContent">
+        UPDATE cms.${table} SET ${column} = #{content} WHERE id = #{id}
+    </update>
+
+</mapper>
