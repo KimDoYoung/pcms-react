@@ -62,12 +62,7 @@
         ORDER BY created_at DESC
     </select>
 
-    <select id="selectStickers" resultType="kr.co.kalpa.pcms.domain.file.entity.CmsFile">
-        SELECT file_id as fileId, saved_folder as savedFolder,
-               org_file_name as orgFileName, physical_file_name as physicalFileName,
-               file_size as fileSize, mime_type as mimeType,
-               file_category as fileCategory, tag as tag, created_at as createdAt
-        FROM cms.files
+    <sql id="stickerSearchWhere">
         WHERE file_category = 'STICKER'
         <if test="keyword != null and keyword != ''">
             AND (org_file_name ILIKE '%' || #{keyword} || '%' OR tag ILIKE '%' || #{keyword} || '%')
@@ -81,7 +76,36 @@
                 </foreach>
             )
         </if>
-        ORDER BY created_at DESC
+    </sql>
+
+    <select id="selectStickers" resultType="kr.co.kalpa.pcms.domain.file.entity.CmsFile">
+        SELECT file_id as fileId, saved_folder as savedFolder,
+               org_file_name as orgFileName, physical_file_name as physicalFileName,
+               file_size as fileSize, mime_type as mimeType,
+               file_category as fileCategory, tag as tag, created_at as createdAt
+        FROM cms.files
+        <include refid="stickerSearchWhere"/>
+        <!-- file_id 보조 정렬: created_at 동률 시 OFFSET 페이징에서 중복/누락 방지 -->
+        ORDER BY created_at DESC, file_id DESC
+        <if test="limit != null">
+            LIMIT #{limit} OFFSET #{offset}
+        </if>
+    </select>
+
+    <select id="countStickers" resultType="int">
+        SELECT count(*) FROM cms.files
+        <include refid="stickerSearchWhere"/>
+    </select>
+
+    <select id="selectStickerTagCounts" resultType="kr.co.kalpa.pcms.domain.file.dto.StickerTagCountDto">
+        SELECT trim(t) AS tag, count(DISTINCT file_id) AS count
+        FROM cms.files,
+             unnest(string_to_array(tag, ',')) AS t
+        WHERE file_category = 'STICKER'
+          AND tag IS NOT NULL
+          AND trim(t) != ''
+        GROUP BY trim(t)
+        ORDER BY trim(t) ASC
     </select>
 
     <select id="selectDistinctStickerTags" resultType="String">

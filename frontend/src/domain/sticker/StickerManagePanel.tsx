@@ -4,6 +4,7 @@
  *       쉼표(,) 구분 다중 태그 분리 및 파일명을 변경하며 마크다운 삽입 태그를 복사하는 관리 패널.
  *       갤러리 카드 뷰와 AG Grid 테이블 뷰를 모두 지원하며, 썸네일 멀티 선택을 통한 일괄 태그 수정/삭제 및
  *       호버/선택 단축키(c: 복사, r: 이름수정, t: 태그수정, d: 다운로드, x: 삭제, Space: 선택/해제 토글)를 지원한다.
+ *       목록은 한 번에 50개씩 서버에서 가져오며 '더보기...'로 다음 50개를 이어 붙인다(검색어·태그 필터도 서버에서 처리).
  *
  * 사용법:
  *   <StickerManagePanel />
@@ -11,8 +12,8 @@
  *
  * props: 없음
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AgGridReact } from 'ag-grid-react'
 import {
   AllCommunityModule,
@@ -42,6 +43,7 @@ import { apiClient } from '@/lib/apiClient'
 import { formatFileSize, copyTextToClipboard, formatYmd } from '@/lib/utils'
 import {
   type StickerFile,
+  type StickerTagCount,
   mediaDownloadUrl,
   mediaLabel,
   parseTags,
@@ -79,6 +81,15 @@ function generateClipboardFileName(mimeType: string): string {
   else if (mimeType.includes('gif')) ext = 'gif'
   else if (mimeType.includes('svg')) ext = 'svg'
   return `clipboard_${ymd}_${hh}${mm}${ss}_${rand}.${ext}`
+}
+
+const STICKER_PAGE_SIZE = 50
+
+interface StickerPage {
+  page: number
+  size: number
+  total: number
+  dtoList: StickerFile[]
 }
 
 export default function StickerManagePanel() {
@@ -122,25 +133,37 @@ export default function StickerManagePanel() {
     }
   }, [renameItem])
 
-  const { data: items = [], isLoading } = useQuery<StickerFile[]>({
-    queryKey: ['stickers', searchKeyword],
-    queryFn: () =>
-      apiClient.get<StickerFile[]>('/files/stickers', {
-        params: searchKeyword ? { keyword: searchKeyword } : {},
+  const {
+    data: stickerPages,
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['stickers', 'page', searchKeyword, selectedTag],
+    queryFn: ({ pageParam }) =>
+      apiClient.get<StickerPage>('/files/stickers/page', {
+        params: {
+          page: pageParam,
+          size: STICKER_PAGE_SIZE,
+          ...(searchKeyword ? { keyword: searchKeyword } : {}),
+          ...(selectedTag ? { tags: selectedTag } : {}),
+        },
       }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, p) => sum + p.dtoList.length, 0)
+      return loaded < lastPage.total ? lastPage.page + 1 : undefined
+    },
   })
+  const items = useMemo(() => stickerPages?.pages.flatMap((p) => p.dtoList) ?? [], [stickerPages])
+  const totalCount = stickerPages?.pages[0]?.total ?? 0
 
-  const { data: allTags = [] } = useQuery<string[]>({
-    queryKey: ['sticker-tags'],
-    queryFn: () => apiClient.get<string[]>('/files/sticker-tags'),
+  // 페이징 후에는 로드된 일부만으로 태그 건수를 셀 수 없으므로 서버 집계를 쓴다.
+  const { data: tagCounts = [] } = useQuery<StickerTagCount[]>({
+    queryKey: ['sticker-tags', 'counts'],
+    queryFn: () => apiClient.get<StickerTagCount[]>('/files/sticker-tags/counts'),
   })
-
-  // 태그 필터링 (클라이언트 보조 필터)
-  const filteredItems = selectedTag
-    ? items.filter((item) =>
-        parseTags(item.tag).some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
-      )
-    : items
 
   // 멀티 선택 핸들러
   const toggleSelect = useCallback((fileId: number) => {
@@ -156,7 +179,7 @@ export default function StickerManagePanel() {
   }, [])
 
   const selectAll = () => {
-    setSelectedIds(new Set(filteredItems.map((i) => i.fileId)))
+    setSelectedIds(new Set(items.map((i) => i.fileId)))
   }
 
   const clearSelection = () => {
@@ -164,7 +187,7 @@ export default function StickerManagePanel() {
   }
 
   const isAllSelected =
-    filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.fileId))
+    items.length > 0 && items.every((i) => selectedIds.has(i.fileId))
 
   // 업로드
   const handleUpload = useCallback(
@@ -815,7 +838,7 @@ export default function StickerManagePanel() {
         </div>
 
         {/* 태그 뱃지 목록 */}
-        {allTags.length > 0 && (
+        {tagCounts.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t text-xs">
             <span className="text-gray-500 font-medium mr-1">태그별 보기:</span>
             <button
@@ -826,12 +849,9 @@ export default function StickerManagePanel() {
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
-              전체 ({items.length})
+              전체
             </button>
-            {allTags.map((tag) => {
-              const count = items.filter((i) =>
-                parseTags(i.tag).some((t) => t.toLowerCase() === tag.toLowerCase()),
-              ).length
+            {tagCounts.map(({ tag, count }) => {
               return (
                 <button
                   key={tag}
@@ -868,7 +888,7 @@ export default function StickerManagePanel() {
               ) : (
                 <>
                   <Square className="w-4 h-4 mr-1.5 text-amber-600" />
-                  전체 선택 ({filteredItems.length})
+                  전체 선택 ({items.length})
                 </>
               )}
             </Button>
@@ -918,7 +938,7 @@ export default function StickerManagePanel() {
       {/* 본문: 그리드 또는 테이블 뷰 */}
       {isLoading ? (
         <div className="h-64 flex items-center justify-center text-gray-500">불러오는 중...</div>
-      ) : filteredItems.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className="h-64 flex flex-col items-center justify-center text-gray-400 border border-dashed rounded-lg bg-white">
           <Sparkles className="w-10 h-10 text-gray-300 mb-2" />
           <p>등록된 스티커/작은 이미지가 없습니다.</p>
@@ -927,7 +947,7 @@ export default function StickerManagePanel() {
       ) : viewMode === 'grid' ? (
         /* 카드 그리드 뷰 */
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-          {filteredItems.map((item) => {
+          {items.map((item) => {
             const isSelected = selectedIds.has(item.fileId)
             const isHovered = hoveredItem?.fileId === item.fileId
 
@@ -1074,7 +1094,7 @@ export default function StickerManagePanel() {
         <div className="ag-theme-alpine w-full h-[520px] rounded-lg border overflow-hidden bg-white">
           <AgGridReact
             theme="legacy"
-            rowData={filteredItems}
+            rowData={items}
             getRowId={(params) => String(params.data.fileId)}
             columnDefs={columnDefs}
             rowHeight={48}
@@ -1084,6 +1104,25 @@ export default function StickerManagePanel() {
             rowSelection="multiple"
             onSelectionChanged={handleGridSelectionChanged}
           />
+        </div>
+      )}
+
+      {!isLoading && items.length > 0 && (
+        <div className="flex flex-col items-center gap-1.5 pt-1">
+          {hasNextPage && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isFetchingNextPage}
+              onClick={() => fetchNextPage()}
+              className="min-w-40"
+            >
+              {isFetchingNextPage ? '불러오는 중...' : '더보기...'}
+            </Button>
+          )}
+          <span className="text-xs text-gray-400">
+            {items.length} / {totalCount}개
+          </span>
         </div>
       )}
 

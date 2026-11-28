@@ -1,4 +1,7 @@
 package kr.co.kalpa.pcms.domain.file.service;
+import kr.co.kalpa.pcms.common.dto.PageRequestDto;
+import kr.co.kalpa.pcms.common.dto.PageResponseDto;
+import kr.co.kalpa.pcms.domain.file.dto.StickerTagCountDto;
 import kr.co.kalpa.pcms.common.security.UrlSigner;
 import kr.co.kalpa.pcms.domain.file.entity.FileMatch;
 import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
@@ -339,13 +342,35 @@ public class FileUploadServiceImpl implements FileUploadService {
 
     @Override
     public List<CmsFile> getStickers(String keyword, List<String> tags) {
-        List<String> normalizedTags = tags == null ? List.of() : tags.stream()
+        return fileMapper.selectStickers(keyword, normalizeStickerTags(tags), null, null);
+    }
+
+    @Override
+    public PageResponseDto<CmsFile> getStickerPage(String keyword, List<String> tags, PageRequestDto pageRequest) {
+        List<String> normalizedTags = normalizeStickerTags(tags);
+        List<CmsFile> list = fileMapper.selectStickers(
+                keyword, normalizedTags, pageRequest.getSkip(), pageRequest.getSize());
+        int total = fileMapper.countStickers(keyword, normalizedTags);
+        return PageResponseDto.<CmsFile>withAll()
+                .pageRequestDto(pageRequest)
+                .dtoList(list)
+                .total(total)
+                .build();
+    }
+
+    @Override
+    public List<StickerTagCountDto> getStickerTagCounts() {
+        return fileMapper.selectStickerTagCounts();
+    }
+
+    private List<String> normalizeStickerTags(List<String> tags) {
+        if (tags == null) return List.of();
+        return tags.stream()
                 .map(String::trim)
                 .filter(t -> !t.isEmpty())
                 .map(String::toLowerCase)
                 .distinct()
                 .toList();
-        return fileMapper.selectStickers(keyword, normalizedTags);
     }
 
     @Override

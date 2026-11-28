@@ -59,6 +59,17 @@ public interface FileUploadService {
     List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getStickers(String keyword, List<String> tags);
 
     /**
+     * 스티커 목록을 페이지 단위로 조회한다 (getStickers와 동일한 검색 조건 + 전체 건수).
+     */
+    kr.co.kalpa.pcms.common.dto.PageResponseDto<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getStickerPage(
+            String keyword, List<String> tags, kr.co.kalpa.pcms.common.dto.PageRequestDto pageRequest);
+
+    /**
+     * 스티커 태그별 사용 건수를 조회한다.
+     */
+    List<kr.co.kalpa.pcms.domain.file.dto.StickerTagCountDto> getStickerTagCounts();
+
+    /**
      * 등록된 스티커 태그 목록을 조회한다.
      */
     List<String> getStickerTags();

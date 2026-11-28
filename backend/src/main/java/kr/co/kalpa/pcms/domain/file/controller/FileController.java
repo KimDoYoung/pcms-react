@@ -1,6 +1,9 @@
 package kr.co.kalpa.pcms.domain.file.controller;
 
 import kr.co.kalpa.pcms.common.config.FileProperties;
+import kr.co.kalpa.pcms.common.dto.PageRequestDto;
+import kr.co.kalpa.pcms.common.dto.PageResponseDto;
+import kr.co.kalpa.pcms.domain.file.dto.StickerTagCountDto;
 import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
 import kr.co.kalpa.pcms.domain.file.service.FileDownloadAccess;
 import kr.co.kalpa.pcms.domain.file.service.FileMapper;
@@ -129,6 +132,19 @@ public class FileController {
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "tags", required = false) List<String> tags) {
         return ResponseEntity.ok(fileUploadService.getStickers(keyword, tags));
+    }
+
+    @GetMapping("/stickers/page")
+    public ResponseEntity<PageResponseDto<CmsFile>> getStickerPage(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "tags", required = false) List<String> tags,
+            PageRequestDto pageRequest) {
+        return ResponseEntity.ok(fileUploadService.getStickerPage(keyword, tags, pageRequest));
+    }
+
+    @GetMapping("/sticker-tags/counts")
+    public ResponseEntity<List<StickerTagCountDto>> getStickerTagCounts() {
+        return ResponseEntity.ok(fileUploadService.getStickerTagCounts());
     }
 
     @GetMapping("/sticker-tags")
