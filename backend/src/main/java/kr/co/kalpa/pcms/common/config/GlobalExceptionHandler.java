@@ -8,6 +8,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import lombok.extern.slf4j.Slf4j;
 import java.net.URI;
@@ -52,6 +53,17 @@ public class GlobalExceptionHandler {
         pd.setInstance(URI.create(request.getRequestURI()));
 
         return ResponseEntity.status(ex.getStatusCode()).body(pd);
+    }
+
+    // 정적 리소스(파일관리/에디터 이미지 등) 파일이 없을 때 500 대신 404
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResource(
+            NoResourceFoundException ex, HttpServletRequest request) {
+
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "리소스를 찾을 수 없습니다.");
+        pd.setInstance(URI.create(request.getRequestURI()));
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
     }
 
     @ExceptionHandler(Exception.class)

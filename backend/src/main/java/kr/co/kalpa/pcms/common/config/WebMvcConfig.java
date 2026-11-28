@@ -1,8 +1,11 @@
 package kr.co.kalpa.pcms.common.config;
 
+import kr.co.kalpa.pcms.common.security.SignedResourceInterceptor;
+import kr.co.kalpa.pcms.common.security.UrlSigner;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -13,6 +16,7 @@ import java.nio.file.Paths;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final FileProperties fileProperties;
+    private final UrlSigner urlSigner;
 
     @Value("${apnode.file.base-dir}")
     private String apnodeBaseDir;
@@ -32,5 +36,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
         String tempAbsolutePath = Paths.get(fileProperties.getTempDir()).toAbsolutePath().normalize().toString();
         registry.addResourceHandler("/temp/**")
                 .addResourceLocations("file:" + tempAbsolutePath + "/");
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // 파일관리 원본/썸네일은 비공개 파일이므로 ApNodeService가 내려준 서명 URL로만 접근 허용
+        registry.addInterceptor(new SignedResourceInterceptor(urlSigner, "/apnodes/"))
+                .addPathPatterns("/apnodes/**");
     }
 }

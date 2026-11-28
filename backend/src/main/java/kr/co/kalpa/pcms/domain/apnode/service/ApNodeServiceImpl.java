@@ -1,4 +1,5 @@
 package kr.co.kalpa.pcms.domain.apnode.service;
+import kr.co.kalpa.pcms.common.security.UrlSigner;
 import kr.co.kalpa.pcms.domain.apnode.entity.ApNode;
 import kr.co.kalpa.pcms.domain.apnode.entity.ApFile;
 import kr.co.kalpa.pcms.domain.apnode.dto.ApNodeDto;
@@ -45,6 +46,7 @@ public class ApNodeServiceImpl implements ApNodeService {
     private final ApNodeMapper apNodeMapper;
     private final ApFileMapper apFileMapper;
     private final FileProperties fileProperties;
+    private final UrlSigner urlSigner;
 
     @Value("${apnode.file.base-dir}")
     private String apnodeBaseDir;
@@ -550,10 +552,14 @@ public class ApNodeServiceImpl implements ApNodeService {
         dto.setContentType(f.getContentType());
         dto.setWidth(f.getWidth());
         dto.setHeight(f.getHeight());
-        dto.setFileUrl(apnodeBaseUrl + f.getSavedPath());
+        dto.setFileUrl(signedUrl(f.getSavedPath()));
         if (f.getThumbnailPath() != null) {
-            dto.setThumbnailUrl(apnodeBaseUrl + f.getThumbnailPath());
+            dto.setThumbnailUrl(signedUrl(f.getThumbnailPath()));
         }
+    }
+
+    private String signedUrl(String path) {
+        return apnodeBaseUrl + path + "?" + urlSigner.signQuery(path);
     }
 
     private String getExtension(String filename) {
