@@ -19,7 +19,7 @@ public interface FileMapper {
     List<CmsFile> selectFilesByIds(@Param("fileIds") List<Long> fileIds);
     CmsFile selectFileById(@Param("fileId") Long fileId);
     List<CmsFile> selectFilesByMimePrefix(@Param("mimePrefix") String mimePrefix);
-    List<CmsFile> selectStickers(@Param("keyword") String keyword);
+    List<CmsFile> selectStickers(@Param("keyword") String keyword, @Param("tags") List<String> tags);
     List<String> selectDistinctStickerTags();
     void deleteFileMatchByTarget(
             @Param("tableName") String tableName,

@@ -126,8 +126,9 @@ public class FileController {
 
     @GetMapping("/stickers")
     public ResponseEntity<List<CmsFile>> getStickers(
-            @RequestParam(value = "keyword", required = false) String keyword) {
-        return ResponseEntity.ok(fileUploadService.getStickers(keyword));
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "tags", required = false) List<String> tags) {
+        return ResponseEntity.ok(fileUploadService.getStickers(keyword, tags));
     }
 
     @GetMapping("/sticker-tags")

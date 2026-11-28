@@ -338,8 +338,14 @@ public class FileUploadServiceImpl implements FileUploadService {
     }
 
     @Override
-    public List<CmsFile> getStickers(String keyword) {
-        return fileMapper.selectStickers(keyword);
+    public List<CmsFile> getStickers(String keyword, List<String> tags) {
+        List<String> normalizedTags = tags == null ? List.of() : tags.stream()
+                .map(String::trim)
+                .filter(t -> !t.isEmpty())
+                .map(String::toLowerCase)
+                .distinct()
+                .toList();
+        return fileMapper.selectStickers(keyword, normalizedTags);
     }
 
     @Override

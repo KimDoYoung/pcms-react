@@ -1,7 +1,11 @@
 /**
  * 목적: 비디오/오디오/유튜브/스티커를 삽입하기 위한 선택 모달. 마크다운 에디터(MdSplitEditor)와
- *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 비디오/오디오/스티커 파일 목록에서
- *       고르거나 다중 업로드(multi file upload)할 수 있고, 유튜브 링크를 붙여넣을 수 있다.
+ *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 열릴 때마다 '스티커' 탭이 기본 선택된다.
+ *       비디오/오디오는 이미 업로드된 목록에서 고르고(업로드는 '비디오관리' 메뉴에서), 유튜브 링크를 붙여넣을 수 있다.
+ *       스티커는 키워드 + '태그' 패널(다중 선택 후 '확인' 시 조회, 하나라도 일치하면 포함)로 검색하며,
+ *       스티커 업로드는 스티커 관리 화면이나 '웹 스티커 찾기'에서 한다.
+ *       스티커 탭의 '삽입'은 드롭다운으로 기본(인라인)/좌측 감싸기/우측 감싸기 중 하나를 골라 바로 삽입한다.
+ *       (더블클릭 삽입과 웹 스티커 삽입은 기본(인라인))
  *       선택 결과는 구조화된 데이터(MediaSelectPayload)로 전달되며, 실제 삽입 포맷(마크다운
  *       문자열 vs TipTap 노드)은 호출부가 생성한다.
  *
@@ -14,9 +18,9 @@
  *   - onClose: () => void - 닫기 콜백
  *   - onSelect: (payload: MediaSelectPayload) => void - 선택 결과와 함께 호출 (모달은 호출부에서 닫아야 함)
  */
-import { useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Video, Music, Youtube, UploadCloud, AlertCircle, Sparkles, Search } from 'lucide-react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Video, Music, Youtube, AlertCircle, Sparkles, Search, Tags, Check, ChevronDown } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import { formatFileSize } from '@/lib/utils'
 import { extractYouTubeId } from '@/lib/youtube'
@@ -26,12 +30,17 @@ import {
   mediaDownloadUrl,
   mediaLabel,
   parseTags,
-  normalizeTags,
 } from '@/lib/mediaFile'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
-import { useMessage } from '@/shared/hooks/useMessage'
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/components/ui/dropdown-menu'
 import StickerSearchModal from '@/shared/components/editor/StickerSearchModal'
 
 export type WrapMode = 'none' | 'left' | 'right'
@@ -52,23 +61,35 @@ interface Props {
 
 type Tab = 'video' | 'audio' | 'youtube' | 'sticker'
 
+const WRAP_OPTIONS: { wrap: WrapMode; label: string }[] = [
+  { wrap: 'none', label: '⏹ 기본 (인라인)' },
+  { wrap: 'left', label: '👈 좌측 감싸기' },
+  { wrap: 'right', label: '👉 우측 감싸기' },
+]
+
 export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
-  const [tab, setTab] = useState<Tab>('video')
+  const [tab, setTab] = useState<Tab>('sticker')
   const [selected, setSelected] = useState<MediaFile | null>(null)
   const [selectedSticker, setSelectedSticker] = useState<StickerFile | null>(null)
-  const [wrapMode, setWrapMode] = useState<WrapMode>('none')
   const [stickerSearch, setStickerSearch] = useState('')
-  const [selectedStickerTag, setSelectedStickerTag] = useState<string | null>(null)
-  const [uploadStickerTag, setUploadStickerTag] = useState('')
-  const [isDraggingSticker, setIsDraggingSticker] = useState(false)
+  const [selectedStickerTags, setSelectedStickerTags] = useState<string[]>([])
+  const [tagPanelOpen, setTagPanelOpen] = useState(false)
+  // 태그를 누를 때마다 조회하면 그리드가 계속 바뀌어 화면이 흔들리므로, 패널 안에서는 임시 선택만 하고 '확인' 시 반영한다.
+  const [draftStickerTags, setDraftStickerTags] = useState<string[]>([])
   const [isWebStickerModalOpen, setIsWebStickerModalOpen] = useState(false)
   const [ytUrl, setYtUrl] = useState('')
   const [ytTitle, setYtTitle] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const stickerFileInputRef = useRef<HTMLInputElement>(null)
-  const queryClient = useQueryClient()
-  const { showMessage } = useMessage()
+
+  // 모달이 계속 마운트된 채로 재사용되므로, 다시 열릴 때마다 기본 탭(스티커)으로 되돌린다.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setTab('sticker')
+      setSelected(null)
+      setSelectedSticker(null)
+    }
+  }
 
   const mediaType = tab === 'audio' ? 'audio' : 'video'
   const { data: items = [], isLoading } = useQuery<MediaFile[]>({
@@ -78,10 +99,14 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   })
 
   const { data: stickers = [], isLoading: isLoadingStickers } = useQuery<StickerFile[]>({
-    queryKey: ['stickers', stickerSearch],
+    queryKey: ['stickers', stickerSearch, selectedStickerTags],
     queryFn: () =>
       apiClient.get<StickerFile[]>('/files/stickers', {
-        params: stickerSearch ? { keyword: stickerSearch } : {},
+        params: {
+          ...(stickerSearch ? { keyword: stickerSearch } : {}),
+          // Spring이 콤마 구분 문자열을 List<String>으로 바인딩하므로 배열 대신 join해서 보낸다.
+          ...(selectedStickerTags.length > 0 ? { tags: selectedStickerTags.join(',') } : {}),
+        },
       }),
     enabled: open && tab === 'sticker',
   })
@@ -94,11 +119,19 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
   const ytId = extractYouTubeId(ytUrl)
 
-  const filteredStickers = selectedStickerTag
-    ? stickers.filter((item) =>
-        parseTags(item.tag).some((t) => t.toLowerCase() === selectedStickerTag.toLowerCase()),
-      )
-    : stickers
+  function toggleDraftStickerTag(tag: string) {
+    setDraftStickerTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+  }
+
+  function handleTagPanelOpenChange(next: boolean) {
+    if (next) setDraftStickerTags(selectedStickerTags)
+    setTagPanelOpen(next)
+  }
+
+  function applyDraftStickerTags() {
+    setSelectedStickerTags(draftStickerTags)
+    setTagPanelOpen(false)
+  }
 
   function switchTab(next: Tab) {
     setTab(next)
@@ -106,44 +139,8 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
     setSelectedSticker(null)
   }
 
-  async function handleUpload(file: File) {
-    setUploading(true)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      await apiClient.post('/files/media', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      queryClient.invalidateQueries({ queryKey: ['media-files', mediaType] })
-    } catch {
-      showMessage('업로드 중 오류가 발생했습니다. (mp4/webm/ogg 또는 mp3/wav/m4a 파일만 가능)', 'error')
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  async function handleStickerUpload(files: FileList | File[]) {
-    if (!files || files.length === 0) return
-    setUploading(true)
-    try {
-      const formData = new FormData()
-      for (let i = 0; i < files.length; i++) {
-        formData.append('files', files[i])
-      }
-      const normalized = normalizeTags(uploadStickerTag)
-      if (normalized) {
-        formData.append('tag', normalized)
-      }
-      await apiClient.post('/files/stickers', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      queryClient.invalidateQueries({ queryKey: ['stickers'] })
-      queryClient.invalidateQueries({ queryKey: ['sticker-tags'] })
-      showMessage(`${files.length}개 스티커 파일이 업로드되었습니다.`, 'success')
-      setUploadStickerTag('')
-    } catch {
-      showMessage('스티커 업로드 중 오류가 발생했습니다. (PNG, SVG, WEBP, GIF, JPG 지원)', 'error')
-    } finally {
-      setUploading(false)
-    }
+  function insertSticker(item: StickerFile, wrap: WrapMode) {
+    onSelect({ type: 'sticker', url: mediaDownloadUrl(item), label: mediaLabel(item), wrap })
   }
 
   function handleInsert() {
@@ -151,16 +148,6 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
       if (!ytId) return
       const title = ytTitle.trim() || '유튜브 동영상'
       onSelect({ type: 'youtube', url: `https://www.youtube.com/watch?v=${ytId}`, label: title, ytId })
-      return
-    }
-    if (tab === 'sticker') {
-      if (!selectedSticker) return
-      onSelect({
-        type: 'sticker',
-        url: mediaDownloadUrl(selectedSticker),
-        label: mediaLabel(selectedSticker),
-        wrap: wrapMode,
-      })
       return
     }
     if (!selected) return
@@ -216,6 +203,72 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                       className="pl-8 h-8 text-xs bg-white"
                     />
                   </div>
+                  <Popover open={tagPanelOpen} onOpenChange={handleTagPanelOpenChange}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className={`h-8 text-xs shrink-0 flex items-center gap-1 font-medium ${
+                          selectedStickerTags.length > 0
+                            ? 'border-blue-400 text-blue-700 bg-blue-50 hover:bg-blue-100'
+                            : 'border-gray-300 text-gray-700'
+                        }`}
+                        title="태그를 여러 개 선택한 뒤 '확인'으로 스티커 검색 (하나라도 일치하면 표시)"
+                      >
+                        <Tags className="w-3.5 h-3.5" />
+                        태그{selectedStickerTags.length > 0 && ` (${selectedStickerTags.length})`}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-72 p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-gray-700">태그 선택 (다중 선택)</span>
+                        <Button
+                          type="button"
+                          variant="init"
+                          size="sm"
+                          className="h-6 px-2 text-[11px]"
+                          disabled={draftStickerTags.length === 0}
+                          onClick={() => setDraftStickerTags([])}
+                        >
+                          초기화
+                        </Button>
+                      </div>
+                      {stickerTags.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-gray-400">등록된 태그가 없습니다.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1 max-h-60 overflow-y-auto">
+                          {stickerTags.map((t) => {
+                            const checked = draftStickerTags.includes(t)
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => toggleDraftStickerTag(t)}
+                                className={`px-2 py-0.5 rounded-full text-[11px] whitespace-nowrap flex items-center gap-0.5 transition-colors ${
+                                  checked
+                                    ? 'bg-blue-600 text-white font-medium'
+                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                }`}
+                              >
+                                {checked && <Check className="w-3 h-3" />}#{t}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                      <div className="flex justify-end mt-3 pt-2 border-t border-gray-100">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 px-3 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                          onClick={applyDraftStickerTags}
+                        >
+                          확인
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                   <Button
                     type="button"
                     variant="outline"
@@ -228,116 +281,21 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                     웹 스티커 찾기
                   </Button>
                 </div>
-                {stickerTags.length > 0 && (
-                  <div className="flex items-center gap-1 overflow-x-auto py-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStickerTag(null)}
-                      className={`px-2 py-0.5 rounded-full whitespace-nowrap transition-colors ${
-                        selectedStickerTag === null
-                          ? 'bg-amber-600 text-white font-medium'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                      }`}
-                    >
-                      전체
-                    </button>
-                    {stickerTags.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setSelectedStickerTag(selectedStickerTag === t ? null : t)}
-                        className={`px-2 py-0.5 rounded-full whitespace-nowrap transition-colors ${
-                          selectedStickerTag === t
-                            ? 'bg-amber-600 text-white font-medium'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
-                        }`}
-                      >
-                        #{t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 멀티 파일 업로드 존 (드래그 앤 드롭 지원) */}
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setIsDraggingSticker(true)
-                }}
-                onDragLeave={() => setIsDraggingSticker(false)}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  setIsDraggingSticker(false)
-                  if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                    handleStickerUpload(e.dataTransfer.files)
-                  }
-                }}
-                className={`p-3 border-2 border-dashed rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-between gap-2 ${
-                  isDraggingSticker
-                    ? 'border-amber-500 bg-amber-100/70'
-                    : 'border-amber-300 bg-amber-50/50'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-amber-100 rounded-full text-amber-600 shrink-0">
-                    <UploadCloud className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-gray-800">
-                      새 스티커/짤 다중 업로드 (드래그 앤 드롭 지원)
-                    </p>
-                    <p className="text-[10px] text-gray-500">
-                      PNG, SVG, WEBP, GIF, JPG 여러 장을 한 번에 올릴 수 있습니다.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                  <Input
-                    placeholder="태그 (예: 감정, 기쁨)"
-                    value={uploadStickerTag}
-                    onChange={(e) => setUploadStickerTag(e.target.value)}
-                    className="h-7 text-xs w-32 bg-white"
-                  />
-                  <input
-                    ref={stickerFileInputRef}
-                    type="file"
-                    multiple
-                    accept="image/png,image/svg+xml,image/webp,image/gif,image/jpeg"
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        handleStickerUpload(e.target.files)
-                      }
-                      e.target.value = ''
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={uploading}
-                    onClick={() => stickerFileInputRef.current?.click()}
-                    className="h-7 text-xs whitespace-nowrap bg-amber-600 hover:bg-amber-700 text-white"
-                  >
-                    {uploading ? '업로드 중...' : '파일 선택'}
-                  </Button>
-                </div>
               </div>
 
               {/* 스티커 그리드 */}
-              <div className="max-h-56 overflow-y-auto border border-gray-200 rounded-lg p-2 min-h-[140px] bg-slate-50/30">
+              <div className="max-h-[280px] overflow-y-auto border border-gray-200 rounded-lg p-2 min-h-[140px] bg-slate-50/30">
                 {isLoadingStickers ? (
                   <div className="p-8 text-center text-xs text-gray-400">불러오는 중...</div>
-                ) : filteredStickers.length === 0 ? (
+                ) : stickers.length === 0 ? (
                   <div className="p-8 text-center text-xs text-gray-400">
-                    {stickerSearch || selectedStickerTag
+                    {stickerSearch || selectedStickerTags.length > 0
                       ? '검색 결과와 일치하는 스티커가 없습니다.'
-                      : '등록된 스티커가 없습니다. 위 업로드 존에서 스티커를 등록해 보세요.'}
+                      : "등록된 스티커가 없습니다. '웹 스티커 찾기' 또는 스티커 관리 화면에서 등록해 보세요."}
                   </div>
                 ) : (
                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    {filteredStickers.map((item) => {
+                    {stickers.map((item) => {
                       const isSelected = selectedSticker?.fileId === item.fileId
                       return (
                         <button
@@ -346,12 +304,7 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                           onClick={() => setSelectedSticker(item)}
                           onDoubleClick={() => {
                             setSelectedSticker(item)
-                            onSelect({
-                              type: 'sticker',
-                              url: mediaDownloadUrl(item),
-                              label: mediaLabel(item),
-                              wrap: wrapMode,
-                            })
+                            insertSticker(item, 'none')
                           }}
                           title={`${mediaLabel(item)}${item.tag ? ` (#${item.tag})` : ''} - 더블클릭 시 바로 삽입`}
                           className={`group relative aspect-square p-2 rounded-lg border transition-all flex flex-col items-center justify-center bg-white ${
@@ -371,49 +324,6 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                     })}
                   </div>
                 )}
-              </div>
-
-              {/* 텍스트 감싸기(Wrap) 옵션 */}
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  텍스트 감싸기:
-                </span>
-                <div className="flex items-center gap-1 bg-white p-0.5 rounded-md border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setWrapMode('none')}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                      wrapMode === 'none'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    ⏹ 기본 (인라인)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWrapMode('left')}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                      wrapMode === 'left'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    👈 좌측 감싸기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWrapMode('right')}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                      wrapMode === 'right'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    👉 우측 감싸기
-                  </button>
-                </div>
               </div>
 
               {/* 선택된 스티커 정보 */}
@@ -437,10 +347,6 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                           ))}
                         </div>
                       )}
-                      <span className="text-slate-400">|</span>
-                      <span className="text-indigo-700 font-medium">
-                        {wrapMode === 'left' ? '👈 좌측 감싸기' : wrapMode === 'right' ? '👉 우측 감싸기' : '⏹ 기본(인라인)'}
-                      </span>
                     </div>
                   </div>
                 </div>
@@ -450,37 +356,12 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
           {tab !== 'youtube' && tab !== 'sticker' && (
             <div className="flex flex-col gap-3">
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={tab === 'video' ? '.mp4,.webm,.ogg' : '.mp3,.wav,.m4a,.ogg'}
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) handleUpload(file)
-                    e.target.value = ''
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="gap-1.5"
-                >
-                  <UploadCloud className="w-3.5 h-3.5" />
-                  {uploading ? '업로드 중...' : `${tab === 'video' ? '비디오' : '오디오'} 파일 업로드`}
-                </Button>
-              </div>
-
               <div className="max-h-72 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
                 {isLoading ? (
                   <div className="p-6 text-center text-xs text-gray-400">불러오는 중...</div>
                 ) : items.length === 0 ? (
                   <div className="p-6 text-center text-xs text-gray-400">
-                    업로드된 {tab === 'video' ? '비디오' : '오디오'} 파일이 없습니다.
+                    업로드된 {tab === 'video' ? '비디오' : '오디오'} 파일이 없습니다. ('비디오관리' 메뉴에서 업로드)
                   </div>
                 ) : (
                   items.map((item) => (
@@ -540,7 +421,41 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
           <Button type="button" variant="outline" onClick={onClose}>취소</Button>
-          <Button type="button" disabled={!canInsert} onClick={handleInsert}>삽입</Button>
+          {tab === 'sticker' ? (
+            // modal 드롭다운에서 항목 선택과 동시에 Dialog가 닫히면 Radix가 body의 pointer-events:none을
+            // 복구하지 못해 에디터 클릭이 막히므로 non-modal로 쓴다.
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  disabled={!canInsert}
+                  className="bg-blue-600 hover:bg-blue-700 text-white gap-1"
+                >
+                  삽입
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {WRAP_OPTIONS.map(({ wrap, label }) => (
+                  <DropdownMenuItem
+                    key={wrap}
+                    onSelect={() => selectedSticker && insertSticker(selectedSticker, wrap)}
+                  >
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button
+              type="button"
+              disabled={!canInsert}
+              onClick={handleInsert}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              삽입
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -548,15 +463,10 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
     <StickerSearchModal
       open={isWebStickerModalOpen}
       onClose={() => setIsWebStickerModalOpen(false)}
-      defaultTag={uploadStickerTag}
+      defaultTag={selectedStickerTags.join(', ')}
       onInsert={(savedSticker) => {
         setIsWebStickerModalOpen(false)
-        onSelect({
-          type: 'sticker',
-          url: mediaDownloadUrl(savedSticker),
-          label: mediaLabel(savedSticker),
-          wrap: wrapMode,
-        })
+        insertSticker(savedSticker, 'none')
         onClose()
       }}
     />

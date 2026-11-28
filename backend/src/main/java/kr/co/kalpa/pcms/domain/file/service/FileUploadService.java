@@ -54,9 +54,9 @@ public interface FileUploadService {
     kr.co.kalpa.pcms.domain.file.entity.CmsFile importStickerFromUrl(String imageUrl, String title, String tag);
 
     /**
-     * 스티커 목록을 조회한다 (키워드/태그 검색 지원).
+     * 스티커 목록을 조회한다 (키워드 검색 + 다중 태그 필터, 태그는 하나라도 일치하면 포함).
      */
-    List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getStickers(String keyword);
+    List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getStickers(String keyword, List<String> tags);
 
     /**
      * 등록된 스티커 태그 목록을 조회한다.
