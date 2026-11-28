@@ -1,7 +1,7 @@
 /**
  * 1. 목적(용도):
  *    기존 게시글의 제목, 작성자, 기준일, 공개여부, 본문, 첨부파일을 수정하고 저장/삭제하는 편집 페이지.
- *    이전 조회/목록 경로 상태(backSearch)를 유지하여 저장 완료 또는 취소 시 이전 상태로 복귀한다.
+ *    이전 조회/목록 경로 상태(backSearch, backPath)를 유지하여 저장 완료 또는 취소 시 이전 상태로 복귀한다.
  *
  * 2. 사용법:
  *    React Router 라우트로 연결:
@@ -35,9 +35,11 @@ export default function PostEditPage() {
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
 
-  const locationState = location.state as { boardId?: number; backSearch?: string } | null
+  // backPath: /posts 이외의 화면(예: 통합검색 /boards/search?...)에서 들어온 경우 돌아갈 전체 경로
+  const locationState = location.state as { boardId?: number; backSearch?: string; backPath?: string } | null
   const stateboardId = locationState?.boardId
   const backSearch = locationState?.backSearch
+  const backPath = locationState?.backPath
   const paramBoardId = new URLSearchParams(location.search).get('boardId')
   const boardIdHint = stateboardId ?? (paramBoardId ? Number(paramBoardId) : null)
 
@@ -57,7 +59,9 @@ export default function PostEditPage() {
 
   const boardId = post?.boardId ?? boardIdHint
   const tabReturnPath = useTabReturnPath(boardId ? `/posts?boardId=${boardId}` : '/posts')
-  const listPath = backSearch
+  const listPath = backPath
+    ? backPath
+    : backSearch
     ? `/posts${backSearch}`
     : tabReturnPath && tabReturnPath !== '/posts'
     ? tabReturnPath
@@ -124,7 +128,7 @@ export default function PostEditPage() {
       )
       queryClient.invalidateQueries({ queryKey: ['post', id] })
       queryClient.invalidateQueries({ queryKey: ['posts'] })
-      if (!stay) navigate(`/posts/${post.id}`, { state: { boardId, backSearch } })
+      if (!stay) navigate(`/posts/${post.id}`, { state: { boardId, backSearch, backPath } })
     } catch {
       showMessage('저장 중 오류가 발생했습니다.', 'error')
     } finally {
@@ -168,7 +172,7 @@ export default function PostEditPage() {
               />
               공개 (URL로 누구나 조회 가능)
             </label>
-            <Button variant="cancel" size="pill" onClick={() => navigate(`/posts/${id}`, { state: { boardId, backSearch } })}>
+            <Button variant="cancel" size="pill" onClick={() => navigate(`/posts/${id}`, { state: { boardId, backSearch, backPath } })}>
               <ArrowLeft className="w-4 h-4 mr-1" /> 목록으로
             </Button>
             <Button variant="action" size="pill" onClick={() => handleSubmit(false)} disabled={saving || !form.title.trim()}>
@@ -262,7 +266,7 @@ export default function PostEditPage() {
         {/* 버튼 */}
         <ButtonsOfEdit
           onDelete={handleDelete}
-          onCancel={() => navigate(`/posts/${id}`, { state: { boardId, backSearch } })}
+          onCancel={() => navigate(`/posts/${id}`, { state: { boardId, backSearch, backPath } })}
           onSave={() => handleSubmit(false)}
           saving={saving}
           saveDisabled={!form.title.trim()}

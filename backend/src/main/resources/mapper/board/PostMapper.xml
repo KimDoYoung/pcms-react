@@ -72,4 +72,57 @@
         <include refid="search"/>
     </select>
 
+    <!-- 통합검색: 본문은 HTML 태그를 제거한 텍스트로 검색해 태그명(span, div 등)이 걸리지 않게 한다 -->
+    <sql id="plainContent">regexp_replace(coalesce(p.content, ''), '&lt;[^&gt;]+&gt;', ' ', 'g')</sql>
+
+    <sql id="totalSearch">
+        <where>
+            <foreach item="tok" collection="keywordTokens">
+                <choose>
+                    <when test="target == 'title'">
+                        AND p.title ILIKE '%' || #{tok} || '%' ESCAPE '\'
+                    </when>
+                    <when test="target == 'content'">
+                        AND <include refid="plainContent"/> ILIKE '%' || #{tok} || '%' ESCAPE '\'
+                    </when>
+                    <otherwise>
+                        AND (p.title ILIKE '%' || #{tok} || '%' ESCAPE '\'
+                             OR <include refid="plainContent"/> ILIKE '%' || #{tok} || '%' ESCAPE '\')
+                    </otherwise>
+                </choose>
+            </foreach>
+            <if test="boardIds != null and boardIds.size() > 0">
+                AND p.board_id IN
+                <foreach item="bid" collection="boardIds" open="(" separator="," close=")">#{bid}</foreach>
+            </if>
+            <if test="startBaseYmd != null and startBaseYmd != ''">
+                AND p.base_ymd &gt;= #{startBaseYmd}
+            </if>
+            <if test="endBaseYmd != null and endBaseYmd != ''">
+                AND p.base_ymd &lt;= #{endBaseYmd}
+            </if>
+        </where>
+    </sql>
+
+    <select id="searchPosts" resultType="kr.co.kalpa.pcms.domain.board.dto.PostSearchResultDto">
+        SELECT p.id, p.board_id AS boardId, b.board_name_kor AS boardNameKor, b.content_type AS contentType,
+               p.title, p.base_ymd AS baseYmd, p.is_public AS isPublic,
+               p.created_at AS createdAt, p.updated_at AS updatedAt,
+               (SELECT count(*) FROM cms.file_match fm
+                 WHERE fm.table_name = 'posts' AND fm.target_id = p.id
+                   AND fm.file_type = 'attachment') AS attachmentCount,
+               <include refid="plainContent"/> AS snippet
+        FROM cms.posts p
+        JOIN cms.boards b ON b.id = p.board_id
+        <include refid="totalSearch"/>
+        ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+        LIMIT #{size} OFFSET #{skip}
+    </select>
+
+    <select id="countSearchPosts" resultType="int">
+        SELECT count(*)
+        FROM cms.posts p
+        <include refid="totalSearch"/>
+    </select>
+
 </mapper>

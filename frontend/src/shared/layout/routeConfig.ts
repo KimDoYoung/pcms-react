@@ -20,6 +20,7 @@ import PostsPage from '@/domain/board/PostsPage'
 import PostRegisterPage from '@/domain/board/PostRegisterPage'
 import PostViewPage from '@/domain/board/PostViewPage'
 import PostEditPage from '@/domain/board/PostEditPage'
+import PostSearchListPage from '@/domain/board/PostSearchListPage'
 import ApNodePage from '@/domain/apnode/ApNodePage'
 import Calendar1Page from '@/domain/calendar/Calendar1Page'
 import AnniversaryPage from '@/domain/calendar/AnniversaryPage'
@@ -62,6 +63,7 @@ export const APP_ROUTES: AppRoute[] = [
 
   // 게시판
   { path: '/boards', label: '✍️ 게시판관리', Component: BoardsPage, menuGroup: '📝 게시판', tabGroup: 'boards' },
+  { path: '/boards/search', label: '🔎 통합검색', Component: PostSearchListPage, menuGroup: '📝 게시판', tabGroup: 'post-search' },
   { path: '/snote', label: '🔐 S-Note', Component: SNoteListPage, menuGroup: '📝 게시판', tabGroup: 'snote' },
   { path: '/snote/register', label: '🔐 S-Note 등록', Component: SNoteRegisterPage, tabGroup: 'snote' },
   { path: '/wisdom', label: '💡 격언', Component: WisdomListPage, menuGroup: '📝 게시판', tabGroup: 'wisdom' },
