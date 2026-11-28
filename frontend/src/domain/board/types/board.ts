@@ -2,6 +2,7 @@ export interface AttachmentDto {
   fileId: number
   orgFileName: string
   fileSize: number
+  signedQuery?: string
 }
 
 // PostViewPage, PostRegisterPage, PostEditPage 공통 (boardCode 불필요)

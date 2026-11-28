@@ -3,7 +3,9 @@
  *       호버 시 보기/다운로드 오버레이. 이미지 클릭 시 라이트박스 확대.
  * 사용법: <AttachmentsView attachments={post.attachments} />
  * props:
- *   - attachments: AttachmentItem[] - 첨부파일 목록 (fileId, orgFileName, fileSize)
+ *   - attachments: AttachmentItem[] - 첨부파일 목록 (fileId, orgFileName, fileSize, signedQuery)
+ *       signedQuery는 백엔드가 내려주는 서명 쿼리. 다운로드/AView 링크는 로그인 토큰 없이 열리므로
+ *       이 값이 있어야 비로그인 상태나 외부 AView 서버에서도 파일을 받을 수 있다.
  *   - className?: string - 추가 CSS 클래스
  */
 import { useState } from 'react'
@@ -16,6 +18,7 @@ export interface AttachmentItem {
   fileId: number
   orgFileName: string
   fileSize: number
+  signedQuery?: string
 }
 
 interface Props {
@@ -26,13 +29,18 @@ interface Props {
 const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|svg)$/i
 const AVIEW_BASE = 'http://jskn.iptime.org/aview/view'
 
-function getDownloadUrl(fileId: number, orgFileName: string): string {
-  return `${getApiBaseUrl()}/files/${fileId}/download/${encodeURIComponent(orgFileName)}`
+function withQuery(url: string, signedQuery?: string): string {
+  return signedQuery ? `${url}?${signedQuery}` : url
 }
 
-function getAviewUrl(fileId: number, orgFileName: string): string {
+function getDownloadUrl(att: AttachmentItem): string {
+  return withQuery(`${getApiBaseUrl()}/files/${att.fileId}/download/${encodeURIComponent(att.orgFileName)}`, att.signedQuery)
+}
+
+function getAviewUrl(att: AttachmentItem): string {
+  const { fileId, orgFileName } = att
   const origin = import.meta.env.PROD ? window.location.origin : 'http://jskn.iptime.org'
-  const fileUrl = `${origin}/pcms/files/${fileId}/download/${encodeURIComponent(orgFileName)}`
+  const fileUrl = withQuery(`${origin}/pcms/files/${fileId}/download/${encodeURIComponent(orgFileName)}`, att.signedQuery)
   return `${AVIEW_BASE}?url=${encodeURIComponent(fileUrl)}&onm=${encodeURIComponent(orgFileName)}`
 }
 
@@ -64,8 +72,8 @@ export default function AttachmentsView({ attachments, className = '' }: Props) 
         <div className="grid grid-cols-3 gap-3">
           {attachments.map((att) => {
             const isImage = IMAGE_EXTS.test(att.orgFileName)
-            const downloadUrl = getDownloadUrl(att.fileId, att.orgFileName)
-            const aviewUrl = getAviewUrl(att.fileId, att.orgFileName)
+            const downloadUrl = getDownloadUrl(att)
+            const aviewUrl = getAviewUrl(att)
             return (
               <div key={att.fileId} className="group relative border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
                 {/* 썸네일 영역 */}
