@@ -72,6 +72,15 @@
         <if test="keyword != null and keyword != ''">
             AND (org_file_name ILIKE '%' || #{keyword} || '%' OR tag ILIKE '%' || #{keyword} || '%')
         </if>
+        <if test="tags != null and tags.size() > 0">
+            AND EXISTS (
+                SELECT 1 FROM unnest(string_to_array(tag, ',')) AS t
+                WHERE lower(trim(t)) IN
+                <foreach item="t" collection="tags" open="(" separator="," close=")">
+                    #{t}
+                </foreach>
+            )
+        </if>
         ORDER BY created_at DESC
     </select>
 
