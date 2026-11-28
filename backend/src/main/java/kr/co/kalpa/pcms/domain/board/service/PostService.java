@@ -1,4 +1,6 @@
 package kr.co.kalpa.pcms.domain.board.service;
+import kr.co.kalpa.pcms.domain.board.dto.PostSearchResultDto;
+import kr.co.kalpa.pcms.domain.board.dto.PostTotalSearchDto;
 import kr.co.kalpa.pcms.domain.board.dto.PostDto;
 import kr.co.kalpa.pcms.domain.board.dto.PostSearchDto;
 
@@ -13,4 +15,5 @@ public interface PostService {
     void modify(PostDto postDto, List<MultipartFile> attachments);
     void remove(Long id);
     PageResponseDto<PostDto> getList(PostSearchDto searchDto);
+    PageResponseDto<PostSearchResultDto> search(PostTotalSearchDto searchDto);
 }

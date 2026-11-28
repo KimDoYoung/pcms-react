@@ -2,6 +2,7 @@
  * 1. 목적(용도):
  *    특정 게시글의 상세 정보(제목, 작성자, 작성일, 조회수, 공개여부, 본문, 첨부파일)를 조회하고,
  *    수정, 삭제, PDF 저장, 링크 복사 및 이전 검색 조건이 보존된 목록 복귀 기능을 제공하는 페이지.
+ *    navigation state의 backPath가 있으면(예: 통합검색에서 진입) '목록' 복귀 시 그 경로로 돌아간다.
  *
  * 2. 사용법:
  *    React Router 라우트로 연결:
@@ -36,9 +37,11 @@ export default function PostViewPage() {
   const [isExportingPdf, setIsExportingPdf] = useState(false)
 
   // boardId 및 이전 검색 조건(backSearch)은 list → view 내비게이션 state 또는 query param에서 읽음
-  const locationState = location.state as { boardId?: number; backSearch?: string } | null
+  // backPath: /posts 이외의 화면(예: 통합검색 /boards/search?...)에서 들어온 경우 돌아갈 전체 경로
+  const locationState = location.state as { boardId?: number; backSearch?: string; backPath?: string } | null
   const stateboardId = locationState?.boardId
   const stateBackSearch = locationState?.backSearch
+  const stateBackPath = locationState?.backPath
   const paramBoardId = new URLSearchParams(location.search).get('boardId')
   const boardIdHint = stateboardId ?? (paramBoardId ? Number(paramBoardId) : null)
 
@@ -54,7 +57,9 @@ export default function PostViewPage() {
   // 실제 boardId는 포스트 로드 후 post.boardId 사용
   const boardId = post?.boardId ?? boardIdHint
   const tabReturnPath = useTabReturnPath(boardId ? `/posts?boardId=${boardId}` : '/posts')
-  const listPath = stateBackSearch
+  const listPath = stateBackPath
+    ? stateBackPath
+    : stateBackSearch
     ? `/posts${stateBackSearch}`
     : tabReturnPath && tabReturnPath !== '/posts'
     ? tabReturnPath
@@ -118,6 +123,7 @@ export default function PostViewPage() {
   const editState = {
     boardId,
     backSearch: stateBackSearch ?? (listPath.includes('?') ? listPath.slice(listPath.indexOf('?')) : undefined),
+    backPath: stateBackPath,
   }
 
   return (

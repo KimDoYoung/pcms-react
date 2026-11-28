@@ -49,6 +49,28 @@ export interface PostsPageResponse {
   size: number
 }
 
+// PostSearchListPage - 통합검색 결과 아이템 (snippet: 검색어 주변 본문 미리보기)
+export interface PostSearchResultDto {
+  id: number
+  boardId: number
+  boardNameKor: string
+  contentType: string
+  title: string
+  baseYmd: string
+  isPublic: boolean
+  createdAt: string | null
+  updatedAt: string | null
+  attachmentCount: number
+  snippet: string
+}
+
+export interface PostSearchPageResponse {
+  dtoList: PostSearchResultDto[]
+  total: number
+  page: number
+  size: number
+}
+
 // PostViewPage - 게시글 상세
 export interface PostDto {
   id: number

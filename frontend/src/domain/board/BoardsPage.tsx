@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, X } from 'lucide-react'
+import { Plus, Pencil, Search, Trash2, X } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
@@ -94,9 +94,14 @@ export default function BoardsPage() {
         {/* 헤더 */}
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-xl font-bold text-gray-800">📋 게시판 관리</h1>
-          <Button variant="action" size="sm" onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-1" /> 게시판 생성
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => navigate('/boards/search')}>
+              <Search className="w-4 h-4 mr-1" /> 통합검색
+            </Button>
+            <Button variant="action" size="sm" onClick={openCreate}>
+              <Plus className="w-4 h-4 mr-1" /> 게시판 생성
+            </Button>
+          </div>
         </div>
 
         {/* 에러 표시 */}
