@@ -12,7 +12,7 @@
  *   - editor : useEditor()로 생성된 TipTap 에디터 인스턴스
  *   - headingLevels : 노출할 헤딩 레벨 목록 (기본 [1,2,3])
  *
- * 단축키: Ctrl+1(이모지, Ctrl+'+' 5회 크기로 확대 삽입) / Ctrl+2(특수문자) / Ctrl+3(상용구) / Ctrl+4(템플릿)
+ * 단축키: Ctrl+1(이모지, Ctrl+'+' 5회 크기로 확대 삽입 후 이어지는 글자는 기본 크기) / Ctrl+2(특수문자) / Ctrl+3(상용구) / Ctrl+4(템플릿)
  *         Ctrl+5(이미지 삽입) / Ctrl+.(글자색 순환) / Ctrl+/(배경색 순환)
  *         Ctrl+L(링크) / Ctrl+=,Ctrl+-(글자크기) / Ctrl+0(글자크기·글자색·배경색 초기화) / Ctrl+Shift+H(한자 변환)
  *         Ctrl+Shift+V(미디어·스티커 삽입) / F4(오늘 날짜 yyyy-MM-dd (요일) 삽입, 별도 아이콘/메뉴 없음)
@@ -206,14 +206,23 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
     selectionRef.current = null
   }
 
+  // 확대된 이모지 뒤에 이어 입력하는 글자까지 커지지 않도록, 삽입 직후 Ctrl+0과 동일하게 저장된 서식을 초기화한다.
+  function insertEmoji(emoji: string) {
+    if (!editor) return
+    const { from } = editor.state.selection
+    editor.chain().focus().insertContent(emoji).run()
+    const to = from + emoji.length
+    editor.chain()
+      .setTextSelection({ from, to }).setFontSize(`${EMOJI_FONT_SIZE}px`)
+      .setTextSelection(to).unsetFontSize().unsetColor().unsetHighlight()
+      .run()
+  }
+
   function handleAssetSelect(value: string) {
     if (!editor) return
     // 이모지는 Ctrl+'+' 5회 크기와 동일하게 확대해 삽입한다.
     if (assetPopup?.atype === 'EMOJI') {
-      const { from } = editor.state.selection
-      editor.chain().focus().insertContent(value).run()
-      const to = from + value.length
-      editor.chain().setTextSelection({ from, to }).setFontSize(`${EMOJI_FONT_SIZE}px`).setTextSelection(to).run()
+      insertEmoji(value)
     } else {
       editor.chain().focus().insertContent(value).run()
     }
@@ -612,13 +621,7 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
       <EmojiSearchModal
         open={emojiModalOpen}
         onClose={() => setEmojiModalOpen(false)}
-        onInsert={(emoji) => {
-          if (!editor) return
-          const { from } = editor.state.selection
-          editor.chain().focus().insertContent(emoji).run()
-          const to = from + emoji.length
-          editor.chain().setTextSelection({ from, to }).setFontSize(`${EMOJI_FONT_SIZE}px`).setTextSelection(to).run()
-        }}
+        onInsert={insertEmoji}
       />
     </div>
   )
