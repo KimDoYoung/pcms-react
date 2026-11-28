@@ -20,6 +20,11 @@ export interface StickerFile {
   createdAt?: string
 }
 
+export interface StickerTagCount {
+  tag: string
+  count: number
+}
+
 export function mediaDownloadUrl(item: MediaFile | StickerFile): string {
   return `${getApiFullBaseUrl()}/files/${item.fileId}/download/${encodeURIComponent(item.orgFileName)}`
 }
