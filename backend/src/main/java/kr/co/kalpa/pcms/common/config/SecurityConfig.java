@@ -44,6 +44,13 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            // 파일관리 Quick Look 이 PDF/HTML 을 iframe 으로 띄운다. 기본 X-Frame-Options: DENY 는 이를 막고,
+            // SAMEORIGIN 은 개발 환경(5173 → 8585)에서 막히므로 CSP frame-ancestors 로 자기 자신 + 허용 origin 만 연다.
+            .headers(headers -> headers
+                .frameOptions(frame -> frame.disable())
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "frame-ancestors 'self' " + String.join(" ", allowedOrigins.split(","))))
+            )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 // 인증 전 호출: 로그인/토큰 재발급, 헬스체크, 에러, API 문서

@@ -19,6 +19,7 @@ import ApNodeContextMenu from '@/domain/apnode/components/ApNodeContextMenu'
 import ApNodeModals from '@/domain/apnode/components/ApNodeModals'
 import ApNodeFileArea from '@/domain/apnode/components/ApNodeFileArea'
 import ApNodePublicShareModal from '@/domain/apnode/components/ApNodePublicShareModal'
+import ApNodeQuickLook from '@/domain/apnode/components/ApNodeQuickLook'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
 import { canView, getPublicFileUrl } from '@/domain/apnode/utils/apNodeUtils'
@@ -43,6 +44,7 @@ export default function ApNodePage() {
   const [searchMode, setSearchMode] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [focusId, setFocusId] = useState<string | null>(null)
+  const [quickLookId, setQuickLookId] = useState<string | null>(null)
   // 전체 검색 결과에서 키보드(↑/↓/Enter)로 고르는 항목. 새 검색마다 첫 항목으로 되돌린다.
   const [activeIndex, setActiveIndex] = useState(0)
   const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery)
@@ -156,6 +158,18 @@ export default function ApNodePage() {
   }
 
   const clearFocus = useCallback(() => setFocusId(null), [])
+
+  // ── Quick Look ── (목록이 바뀌어 항목이 사라지면 자동으로 닫힌 것으로 본다)
+  const quickLookNode = quickLookId ? displayItems.find((n) => n.id === quickLookId) ?? null : null
+
+  const openQuickLook = useCallback((node: ApNode) => {
+    setQuickLookId(node.id)
+    setSelectedIds(new Set([node.id]))
+  }, [])
+
+  function closeQuickLook() {
+    setQuickLookId(null)
+  }
 
   const activeResultIndex = Math.min(activeIndex, Math.max(searchResults.length - 1, 0))
 
@@ -715,6 +729,8 @@ export default function ApNodePage() {
               onPublicShare={(node) => setShareModalNode(node)}
               focusId={focusId}
               onFocusDone={clearFocus}
+              onQuickLook={openQuickLook}
+              keyboardDisabled={!!quickLookNode}
             />
           )}
         </div>
@@ -770,6 +786,16 @@ export default function ApNodePage() {
         onUpload={() => fileInputRef.current?.click()}
         onPaste={handlePaste}
         onCancelClipboard={() => setClipboard(null)}
+      />
+
+      <ApNodeQuickLook
+        node={quickLookNode}
+        items={displayItems}
+        onChange={(n) => { setQuickLookId(n.id); setSelectedIds(new Set([n.id])) }}
+        onClose={closeQuickLook}
+        onOpenAView={handleView}
+        onDownload={handleDownload}
+        onOpenFolder={(n) => { closeQuickLook(); navigate(n.nodeType === 'L' && n.linkTargetId ? n.linkTargetId : n.id) }}
       />
 
       <ApNodeModals

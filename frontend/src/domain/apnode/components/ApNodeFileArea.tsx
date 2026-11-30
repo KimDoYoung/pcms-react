@@ -17,9 +17,12 @@
  *   - onPublicShare: 아이템의 공개 링크 관리 모달 열기 콜백
  *   - focusId: 목록이 로드되면 해당 항목으로 스크롤하고 잠깐 강조 (검색 결과에서 이동할 때 사용)
  *   - onFocusDone: 강조를 마친 뒤 호출 (호출부에서 focusId 를 비우도록)
+ *   - onQuickLook: Space 로 Quick Look 미리보기 열기
+ *   - keyboardDisabled: true 면 단축키를 받지 않음 (Quick Look 등 위에 창이 떠 있을 때)
  *
  * 마우스로 항목을 호버한 상태에서의 단축키 동작:
- *   - Space: 해당 항목 선택/해제 토글
+ *   - Space: Quick Look 미리보기 (호버한 항목이 없으면 1개 선택된 항목)
+ *   - x: 해당 항목 선택/해제 토글
  *   - r: 이름 변경 (Rename)
  *   - v: 파일 보기 (View)
  *   - d: 다운로드 (Download)
@@ -56,6 +59,8 @@ interface ApNodeFileAreaProps {
   onPublicShare?: (node: ApNode) => void
   focusId?: string | null
   onFocusDone?: () => void
+  onQuickLook?: (node: ApNode) => void
+  keyboardDisabled?: boolean
 }
 
 export default function ApNodeFileArea({
@@ -81,6 +86,8 @@ export default function ApNodeFileArea({
   onPublicShare,
   focusId,
   onFocusDone,
+  onQuickLook,
+  keyboardDisabled = false,
 }: ApNodeFileAreaProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const areaRef = useRef<HTMLDivElement>(null)
@@ -120,14 +127,29 @@ export default function ApNodeFileArea({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (!hoveredId) return
+      if (keyboardDisabled) return
+      // 탭 레이아웃은 비활성 탭도 display:none 으로 마운트해 두므로 화면에 보일 때만 반응한다.
+      if (!areaRef.current || areaRef.current.offsetParent === null) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
 
+      if (e.code === 'Space') {
+        // 버튼에 포커스가 있으면 Space 는 버튼 클릭이므로 양보한다.
+        if (target.tagName === 'BUTTON') return
+        const onlySelectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null
+        const quickItem = currentItems.find((i) => i.id === (hoveredId ?? onlySelectedId))
+        if (quickItem && onQuickLook) {
+          e.preventDefault()
+          onQuickLook(quickItem)
+        }
+        return
+      }
+
+      if (!hoveredId) return
       const hoveredItem = currentItems.find((i) => i.id === hoveredId)
       if (!hoveredItem) return
 
-      if (e.code === 'Space') {
+      if (e.code === 'KeyX' || e.key.toLowerCase() === 'x') {
         e.preventDefault()
         onSetSelectedIds((prev) => {
           const next = new Set(prev)
@@ -155,7 +177,7 @@ export default function ApNodeFileArea({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [hoveredId, currentItems, onSetSelectedIds, onRename, onView, onDownload, onDelete])
+  }, [hoveredId, currentItems, selectedIds, keyboardDisabled, onQuickLook, onSetSelectedIds, onRename, onView, onDownload, onDelete])
 
   return (
     <section
