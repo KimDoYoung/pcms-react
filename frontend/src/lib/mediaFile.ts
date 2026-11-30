@@ -10,6 +10,25 @@ export interface MediaFile {
   createdAt?: string
 }
 
+export type MediaType = 'VIDEO' | 'AUDIO'
+
+/** /media API 응답. 미디어관리(cms.media) 메타정보 + files 조인 정보 */
+export interface MediaItem extends MediaFile {
+  id: number
+  mediaType: MediaType
+  category?: string | null
+  description?: string | null
+  updatedAt?: string
+}
+
+/** /media 페이지 응답 (PageResponseDto) */
+export interface MediaPage {
+  page: number
+  size: number
+  total: number
+  dtoList: MediaItem[]
+}
+
 export interface StickerFile {
   fileId: number
   orgFileName: string

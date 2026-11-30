@@ -1,7 +1,9 @@
 /**
  * 목적: 비디오/오디오/유튜브/스티커를 삽입하기 위한 선택 모달. 마크다운 에디터(MdSplitEditor)와
  *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 열릴 때마다 '스티커' 탭이 기본 선택된다.
- *       비디오/오디오는 이미 업로드된 목록에서 고르고(업로드는 '비디오관리' 메뉴에서), 유튜브 링크를 붙여넣을 수 있다.
+ *       비디오/오디오는 이미 업로드된 목록에서 고르고(업로드는 '미디어관리' 메뉴에서), 유튜브 링크를 붙여넣을 수 있다.
+ *       비디오/오디오 목록(/media)은 분류 배지와 설명을 함께 보여주며, 13개씩 불러와 '더보기...'로 이어 붙이고
+ *       파일명/설명 검색('찾기')을 서버에서 처리한다.
  *       스티커는 키워드 + '태그' 패널(다중 선택 후 '확인' 시 조회, 하나라도 일치하면 포함)로 검색하며,
  *       스티커 업로드는 스티커 관리 화면이나 '웹 스티커 찾기'에서 한다.
  *       스티커 탭의 '삽입'은 드롭다운으로 기본(인라인)/좌측 감싸기/우측 감싸기 중 하나를 골라 바로 삽입한다.
@@ -25,7 +27,7 @@ import { apiClient } from '@/lib/apiClient'
 import { formatFileSize } from '@/lib/utils'
 import { extractYouTubeId } from '@/lib/youtube'
 import {
-  type MediaFile,
+  type MediaItem,
   type StickerFile,
   mediaDownloadUrl,
   mediaLabel,
@@ -42,6 +44,8 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import StickerSearchModal from '@/shared/components/editor/StickerSearchModal'
+import LoadMoreButton from '@/shared/components/LoadMoreButton'
+import { useMediaPages } from '@/shared/hooks/useMediaPages'
 
 export type WrapMode = 'none' | 'left' | 'right'
 
@@ -69,7 +73,7 @@ const WRAP_OPTIONS: { wrap: WrapMode; label: string }[] = [
 
 export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const [tab, setTab] = useState<Tab>('sticker')
-  const [selected, setSelected] = useState<MediaFile | null>(null)
+  const [selected, setSelected] = useState<MediaItem | null>(null)
   const [selectedSticker, setSelectedSticker] = useState<StickerFile | null>(null)
   const [stickerSearch, setStickerSearch] = useState('')
   const [selectedStickerTags, setSelectedStickerTags] = useState<string[]>([])
@@ -79,6 +83,8 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const [isWebStickerModalOpen, setIsWebStickerModalOpen] = useState(false)
   const [ytUrl, setYtUrl] = useState('')
   const [ytTitle, setYtTitle] = useState('')
+  const [mediaKeywordInput, setMediaKeywordInput] = useState('')
+  const [mediaKeyword, setMediaKeyword] = useState('')
 
   // 모달이 계속 마운트된 채로 재사용되므로, 다시 열릴 때마다 기본 탭(스티커)으로 되돌린다.
   const [prevOpen, setPrevOpen] = useState(open)
@@ -88,15 +94,29 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
       setTab('sticker')
       setSelected(null)
       setSelectedSticker(null)
+      setMediaKeywordInput('')
+      setMediaKeyword('')
     }
   }
 
-  const mediaType = tab === 'audio' ? 'audio' : 'video'
-  const { data: items = [], isLoading } = useQuery<MediaFile[]>({
-    queryKey: ['media-files', mediaType],
-    queryFn: () => apiClient.get<MediaFile[]>('/files/media', { params: { type: mediaType } }),
+  const mediaType = tab === 'audio' ? 'AUDIO' : 'VIDEO'
+  const {
+    items,
+    total: mediaTotal,
+    isLoading,
+    hasNextPage: hasMoreMedia,
+    fetchNextPage: fetchMoreMedia,
+    isFetchingNextPage: isFetchingMoreMedia,
+  } = useMediaPages({
+    mediaType,
+    keyword: mediaKeyword,
     enabled: open && (tab === 'video' || tab === 'audio'),
   })
+
+  function resetMediaSearch() {
+    setMediaKeywordInput('')
+    setMediaKeyword('')
+  }
 
   const { data: stickers = [], isLoading: isLoadingStickers } = useQuery<StickerFile[]>({
     queryKey: ['stickers', stickerSearch, selectedStickerTags],
@@ -356,12 +376,29 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
 
           {tab !== 'youtube' && tab !== 'sticker' && (
             <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  placeholder="파일명/설명"
+                  value={mediaKeywordInput}
+                  onChange={(e) => setMediaKeywordInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setMediaKeyword(mediaKeywordInput.trim()) }}
+                  className="h-8 text-xs flex-1"
+                />
+                <Button size="sm" variant="outline" className="h-8" onClick={() => setMediaKeyword(mediaKeywordInput.trim())}>
+                  <Search className="w-3.5 h-3.5" /> 찾기
+                </Button>
+                <Button size="sm" variant="outline" className="h-8" onClick={resetMediaSearch}>
+                  초기화
+                </Button>
+              </div>
               <div className="max-h-72 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
                 {isLoading ? (
                   <div className="p-6 text-center text-xs text-gray-400">불러오는 중...</div>
                 ) : items.length === 0 ? (
                   <div className="p-6 text-center text-xs text-gray-400">
-                    업로드된 {tab === 'video' ? '비디오' : '오디오'} 파일이 없습니다. ('비디오관리' 메뉴에서 업로드)
+                    {mediaKeyword
+                      ? '검색 결과가 없습니다.'
+                      : `업로드된 ${tab === 'video' ? '비디오' : '오디오'} 파일이 없습니다. ('미디어관리' 메뉴에서 업로드)`}
                   </div>
                 ) : (
                   items.map((item) => (
@@ -373,10 +410,32 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                         selected?.fileId === item.fileId ? 'bg-indigo-50' : 'hover:bg-gray-50'
                       }`}
                     >
-                      <span className="text-xs font-mono text-gray-700 truncate">{item.orgFileName}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          {item.category && (
+                            <span className="shrink-0 text-[10px] font-medium text-indigo-600 bg-indigo-50 px-1.5 rounded">
+                              {item.category}
+                            </span>
+                          )}
+                          <span className="text-xs font-mono text-gray-700 truncate">{item.orgFileName}</span>
+                        </span>
+                        {item.description && (
+                          <span className="block text-[10px] text-gray-400 truncate">{item.description}</span>
+                        )}
+                      </span>
                       <span className="text-[10px] text-gray-400 shrink-0">{formatFileSize(item.fileSize)}</span>
                     </button>
                   ))
+                )}
+                {!isLoading && items.length > 0 && (
+                  <LoadMoreButton
+                    loaded={items.length}
+                    total={mediaTotal}
+                    hasMore={hasMoreMedia}
+                    loading={isFetchingMoreMedia}
+                    onClick={() => fetchMoreMedia()}
+                    className="py-2"
+                  />
                 )}
               </div>
 

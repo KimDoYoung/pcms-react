@@ -191,11 +191,6 @@ public class FileUploadServiceImpl implements FileUploadService {
         }
     }
 
-    @Override
-    public List<CmsFile> getMediaFiles(String mimePrefix) {
-        return fileMapper.selectFilesByMimePrefix(mimePrefix);
-    }
-
     private static final List<String> ALLOWED_STICKER_EXTENSIONS =
             List.of("png", "svg", "webp", "gif", "jpg", "jpeg");
 

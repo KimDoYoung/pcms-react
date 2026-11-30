@@ -16,6 +16,7 @@ export interface ApNode {
   brokenLink?: boolean
   // 검색 결과 전용
   pathStr?: string
+  pathNodes?: { id: string; name: string }[] // 루트 → 상위 폴더 (자기 자신 제외)
   // F / L(resolved) 공통
   fileUrl?: string
   thumbnailUrl?: string

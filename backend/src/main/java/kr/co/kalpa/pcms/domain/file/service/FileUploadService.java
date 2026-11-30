@@ -34,11 +34,6 @@ public interface FileUploadService {
     kr.co.kalpa.pcms.domain.file.entity.CmsFile uploadMedia(MultipartFile file);
 
     /**
-     * mime type 접두사(video/, audio/)로 미디어 파일 목록을 조회한다.
-     */
-    List<kr.co.kalpa.pcms.domain.file.entity.CmsFile> getMediaFiles(String mimePrefix);
-
-    /**
      * 스티커/작은 이미지(PNG, SVG, GIF, WEBP 등)를 저장한다.
      */
     kr.co.kalpa.pcms.domain.file.entity.CmsFile uploadSticker(MultipartFile file, String tag);

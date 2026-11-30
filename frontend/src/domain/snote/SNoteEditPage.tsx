@@ -12,6 +12,7 @@ import { apiClient } from '@/lib/apiClient'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import NoSavePasswordInput from '@/shared/components/NoSavePasswordInput'
 import { Label } from '@/shared/components/ui/label'
 import { List, Lock, Save, Unlock } from 'lucide-react'
 import { extractHint, validatePassword, decryptNote, encryptNote } from '@/domain/snote/snote_crypto'
@@ -39,6 +40,11 @@ export default function SNoteEditPage() {
 
   const [saving, setSaving] = useState(false)
 
+  // 마지막으로 복원/저장된 값. 현재 입력값과 비교해 변경 여부를 판단한다.
+  const [savedTitle, setSavedTitle] = useState('')
+  const [savedContent, setSavedContent] = useState('')
+  const isDirty = title !== savedTitle || content !== savedContent
+
   useEffect(() => {
     if (snote) setTitle(snote.title ?? '')
   }, [snote])
@@ -48,7 +54,7 @@ export default function SNoteEditPage() {
     function onKeyDown(e: KeyboardEvent) {
       if (e.ctrlKey && e.key === 's') {
         e.preventDefault()
-        if (decrypted) handleSave()
+        if (decrypted && isDirty && !saving) handleSave()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -65,6 +71,8 @@ export default function SNoteEditPage() {
       }
       const plain = await decryptNote(snote.note, passwordInput)
       setContent(plain)
+      setSavedContent(plain)
+      setSavedTitle(title)
       setUnlockPassword(passwordInput)
       setDecrypted(true)
     } catch {
@@ -86,6 +94,9 @@ export default function SNoteEditPage() {
     try {
       const encryptedNote = await encryptNote(content, unlockPassword, hint)
       await apiClient.put(`/snote/${snote.id}`, { title: useTitle, note: encryptedNote })
+      setTitle(useTitle)
+      setSavedTitle(useTitle)
+      setSavedContent(content)
       queryClient.invalidateQueries({ queryKey: ['snote-list'] })
       queryClient.invalidateQueries({ queryKey: ['snote', id] })
       showMessage('저장되었습니다.', 'success')
@@ -148,8 +159,7 @@ export default function SNoteEditPage() {
               <div className="space-y-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
                 <p className="text-sm text-gray-500">내용을 보려면 비밀번호를 입력하세요.</p>
                 <div className="flex gap-2">
-                  <Input
-                    type="password"
+                  <NoSavePasswordInput
                     placeholder="비밀번호"
                     autoFocus
                     value={passwordInput}
@@ -185,7 +195,7 @@ export default function SNoteEditPage() {
                 리스트로 이동
               </Button>
               {decrypted && (
-                <Button variant="navy" onClick={handleSave} disabled={saving}>
+                <Button variant="navy" onClick={handleSave} disabled={saving || !isDirty}>
                   {saving ? '저장 중...' : <Save />}
                   {saving ? null : '수정'}
                 </Button>

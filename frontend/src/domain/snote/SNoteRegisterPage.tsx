@@ -9,6 +9,7 @@ import { apiClient } from '@/lib/apiClient'
 import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import NoSavePasswordInput from '@/shared/components/NoSavePasswordInput'
 import { Label } from '@/shared/components/ui/label'
 import { encryptNote } from '@/domain/snote/snote_crypto'
 import type { RandomHintResponse } from '@/domain/snote/types/snote'
@@ -131,9 +132,8 @@ export default function SNoteRegisterPage() {
                 <Label htmlFor="password" className="text-sm text-gray-600">
                   비밀번호 <span className="text-gray-400 text-xs">(선택)</span>
                 </Label>
-                <Input
+                <NoSavePasswordInput
                   id="password"
-                  type="password"
                   placeholder={defaultPassword ? '비워두면 자동생성' : '로딩 중...'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

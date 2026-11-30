@@ -76,6 +76,10 @@ public class ApNodeServiceImpl implements ApNodeService {
                             .map(ApNode::getName)
                             .collect(Collectors.joining(" / "));
                     dto.setPathStr(pathStr);
+                    dto.setPathNodes(ancestors.stream()
+                            .filter(a -> !a.getId().equals(node.getId()))
+                            .map(a -> new ApNodeDto.PathItem(a.getId(), a.getName()))
+                            .collect(Collectors.toList()));
                     return dto;
                 })
                 .collect(Collectors.toList());

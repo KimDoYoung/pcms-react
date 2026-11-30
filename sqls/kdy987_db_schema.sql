@@ -413,3 +413,38 @@ COMMENT ON COLUMN cms.image_work.updated_at IS '수정일시';
 
 -- 사용자별 목록 조회(updated_at desc)가 빈번하므로 복합 인덱스 생성
 CREATE INDEX idx_image_work_created_by_updated_at ON cms.image_work (created_by, updated_at DESC);
+
+
+-- drop table cms.media;
+CREATE TABLE cms.media (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    file_id     BIGINT NOT NULL UNIQUE,                 -- 실제 파일 (files.file_id)
+    media_type  VARCHAR(10) NOT NULL,                   -- VIDEO / AUDIO
+    category    VARCHAR(50),                            -- 분류 (자유입력)
+    description TEXT,                                   -- 설명
+    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_media_file FOREIGN KEY (file_id) REFERENCES cms.files(file_id) ON DELETE CASCADE,
+    CONSTRAINT chk_media_type CHECK (media_type IN ('VIDEO', 'AUDIO'))
+);
+
+COMMENT ON TABLE cms.media IS '미디어관리(비디오/오디오) 메타정보 — 파일 자체는 files 테이블에 저장';
+COMMENT ON COLUMN cms.media.id IS '미디어 고유 ID';
+COMMENT ON COLUMN cms.media.file_id IS '실제 파일 (files.file_id)';
+COMMENT ON COLUMN cms.media.media_type IS '미디어 종류 (VIDEO, AUDIO)';
+COMMENT ON COLUMN cms.media.category IS '분류';
+COMMENT ON COLUMN cms.media.description IS '설명';
+COMMENT ON COLUMN cms.media.created_at IS '생성일시';
+COMMENT ON COLUMN cms.media.updated_at IS '수정일시';
+
+-- 목록은 종류 탭 + 분류 필터로 조회하므로 복합 인덱스 생성
+CREATE INDEX idx_media_type_category ON cms.media (media_type, category);
+
+-- 이관: 기존 files.file_category='MEDIA' 파일을 media 테이블로 등록
+INSERT INTO cms.media (file_id, media_type, created_at, updated_at)
+SELECT f.file_id,
+       CASE WHEN f.mime_type LIKE 'audio/%' THEN 'AUDIO' ELSE 'VIDEO' END,
+       f.created_at, f.created_at
+FROM cms.files f
+WHERE f.file_category = 'MEDIA'
+  AND NOT EXISTS (SELECT 1 FROM cms.media m WHERE m.file_id = f.file_id);
