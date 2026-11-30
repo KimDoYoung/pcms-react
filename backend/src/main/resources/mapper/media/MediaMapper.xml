@@ -31,10 +31,7 @@
         WHERE id = #{id}
     </update>
 
-    <select id="selectMediaList" resultType="kr.co.kalpa.pcms.domain.media.entity.Media">
-        SELECT <include refid="mediaColumns"/>
-        FROM cms.media m
-        JOIN cms.files f ON f.file_id = m.file_id
+    <sql id="mediaSearchWhere">
         <where>
             <if test="mediaType != null and mediaType != ''">
                 AND m.media_type = #{mediaType}
@@ -42,8 +39,27 @@
             <if test="category != null and category != ''">
                 AND m.category = #{category}
             </if>
+            <if test="keyword != null and keyword != ''">
+                AND (f.org_file_name ILIKE '%' || #{keyword} || '%'
+                     OR m.description ILIKE '%' || #{keyword} || '%')
+            </if>
         </where>
-        ORDER BY m.created_at DESC
+    </sql>
+
+    <select id="selectMediaList" resultType="kr.co.kalpa.pcms.domain.media.entity.Media">
+        SELECT <include refid="mediaColumns"/>
+        FROM cms.media m
+        JOIN cms.files f ON f.file_id = m.file_id
+        <include refid="mediaSearchWhere"/>
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT #{size} OFFSET #{skip}
+    </select>
+
+    <select id="selectMediaCount" resultType="int">
+        SELECT COUNT(*)
+        FROM cms.media m
+        JOIN cms.files f ON f.file_id = m.file_id
+        <include refid="mediaSearchWhere"/>
     </select>
 
     <select id="selectCategories" resultType="string">

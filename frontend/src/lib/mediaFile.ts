@@ -21,6 +21,14 @@ export interface MediaItem extends MediaFile {
   updatedAt?: string
 }
 
+/** /media 페이지 응답 (PageResponseDto) */
+export interface MediaPage {
+  page: number
+  size: number
+  total: number
+  dtoList: MediaItem[]
+}
+
 export interface StickerFile {
   fileId: number
   orgFileName: string

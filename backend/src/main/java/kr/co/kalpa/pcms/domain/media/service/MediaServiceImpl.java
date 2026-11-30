@@ -1,9 +1,11 @@
 package kr.co.kalpa.pcms.domain.media.service;
 
+import kr.co.kalpa.pcms.common.dto.PageResponseDto;
 import kr.co.kalpa.pcms.domain.file.entity.CmsFile;
 import kr.co.kalpa.pcms.domain.file.service.FileMapper;
 import kr.co.kalpa.pcms.domain.file.service.FileUploadService;
 import kr.co.kalpa.pcms.domain.media.dto.MediaDto;
+import kr.co.kalpa.pcms.domain.media.dto.MediaSearchDto;
 import kr.co.kalpa.pcms.domain.media.entity.Media;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,10 +46,18 @@ public class MediaServiceImpl implements MediaService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<MediaDto> getList(String mediaType, String category) {
-        return mediaMapper.selectMediaList(normalizeType(mediaType), trimToNull(category)).stream()
+    public PageResponseDto<MediaDto> getPage(MediaSearchDto searchDto) {
+        searchDto.setMediaType(normalizeType(searchDto.getMediaType()));
+        searchDto.setCategory(trimToNull(searchDto.getCategory()));
+        searchDto.setKeyword(trimToNull(searchDto.getKeyword()));
+        List<MediaDto> list = mediaMapper.selectMediaList(searchDto).stream()
                 .map(this::toDto)
                 .toList();
+        return PageResponseDto.<MediaDto>withAll()
+                .pageRequestDto(searchDto)
+                .dtoList(list)
+                .total(mediaMapper.selectMediaCount(searchDto))
+                .build();
     }
 
     @Override

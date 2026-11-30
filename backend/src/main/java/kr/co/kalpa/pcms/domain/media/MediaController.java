@@ -1,7 +1,9 @@
 package kr.co.kalpa.pcms.domain.media;
 
 import jakarta.validation.Valid;
+import kr.co.kalpa.pcms.common.dto.PageResponseDto;
 import kr.co.kalpa.pcms.domain.media.dto.MediaDto;
+import kr.co.kalpa.pcms.domain.media.dto.MediaSearchDto;
 import kr.co.kalpa.pcms.domain.media.service.MediaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,11 +32,15 @@ public class MediaController {
 
     private final MediaService mediaService;
 
+    /** 검색 조건: mediaType, category, keyword / 페이지: page(1부터), size */
     @GetMapping
-    public ResponseEntity<List<MediaDto>> getList(
-            @RequestParam(value = "mediaType", required = false) String mediaType,
-            @RequestParam(value = "category", required = false) String category) {
-        return ResponseEntity.ok(mediaService.getList(mediaType, category));
+    public ResponseEntity<?> getPage(MediaSearchDto searchDto) {
+        try {
+            PageResponseDto<MediaDto> page = mediaService.getPage(searchDto);
+            return ResponseEntity.ok(page);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+        }
     }
 
     @GetMapping("/categories")

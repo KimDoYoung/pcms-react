@@ -1,6 +1,7 @@
 /**
  * 목적: 마크다운/HTML 에디터에 삽입할 수 있는 비디오/오디오(cms.media)를 관리하는 패널.
- *       업로드 시 분류/설명을 함께 등록하고, 목록은 비디오/오디오 탭 + 분류 필터 + 검색으로 좁힌다.
+ *       업로드 시 분류/설명을 함께 등록하고, 목록은 비디오/오디오 탭 + 분류 필터 + 검색어(파일명/설명, '찾기')로 좁힌다.
+ *       목록은 서버에서 13개씩 가져오며 '더보기...'로 다음 13개를 이어 붙인다(필터·검색도 서버에서 처리).
  *       마크다운 삽입 태그(`![이름](url)`) 복사, 수정(파일명/분류/설명), 미리보기, 다운로드, 삭제를 지원한다.
  *       분류는 자유입력이며 기존 분류를 자동완성으로 제안한다.
  *
@@ -14,7 +15,7 @@ import { useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AgGridReact } from 'ag-grid-react'
 import { AllCommunityModule, ModuleRegistry, type ColDef, type ICellRendererParams } from 'ag-grid-community'
-import { Upload, Trash2, Copy, Video, Music, Pencil, Play, Download, RotateCcw } from 'lucide-react'
+import { Upload, Trash2, Copy, Video, Music, Pencil, Play, Download, RotateCcw, Search } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import { formatDate, formatFileSize, copyTextToClipboard } from '@/lib/utils'
 import { type MediaItem, type MediaType, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
@@ -30,6 +31,8 @@ import {
   SelectValue,
 } from '@/shared/components/ui/select'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useMediaPages } from '@/shared/hooks/useMediaPages'
+import LoadMoreButton from '@/shared/components/LoadMoreButton'
 import {
   Dialog,
   DialogContent,
@@ -69,7 +72,8 @@ const EMPTY_FORM: MetaForm = { name: '', category: '', description: '' }
 export default function MediaManagePanel() {
   const [mediaType, setMediaType] = useState<MediaType>('VIDEO')
   const [category, setCategory] = useState(ALL_CATEGORY)
-  const [searchTerm, setSearchTerm] = useState('')
+  const [keywordInput, setKeywordInput] = useState('')
+  const [keyword, setKeyword] = useState('')
   const [previewItem, setPreviewItem] = useState<MediaItem | null>(null)
 
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -86,12 +90,10 @@ export default function MediaManagePanel() {
 
   const typeLabel = TYPE_META[mediaType].label
 
-  const { data: items = [], isLoading } = useQuery<MediaItem[]>({
-    queryKey: ['media', mediaType, category],
-    queryFn: () =>
-      apiClient.get<MediaItem[]>('/media', {
-        params: { mediaType, ...(category !== ALL_CATEGORY ? { category } : {}) },
-      }),
+  const { items, total, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useMediaPages({
+    mediaType,
+    category: category !== ALL_CATEGORY ? category : undefined,
+    keyword,
   })
 
   const { data: categories = [] } = useQuery<string[]>({
@@ -109,9 +111,14 @@ export default function MediaManagePanel() {
     setCategory(ALL_CATEGORY)
   }
 
+  function search() {
+    setKeyword(keywordInput.trim())
+  }
+
   function resetFilter() {
     setCategory(ALL_CATEGORY)
-    setSearchTerm('')
+    setKeywordInput('')
+    setKeyword('')
   }
 
   function openUpload() {
@@ -395,11 +402,15 @@ export default function MediaManagePanel() {
             </SelectContent>
           </Select>
           <Input
-            placeholder="파일명/설명 검색..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-60"
+            placeholder="파일명/설명"
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') search() }}
+            className="w-56"
           />
+          <Button variant="navy" size="sm" onClick={search}>
+            <Search className="w-4 h-4" /> 찾기
+          </Button>
           <Button variant="outline" size="sm" onClick={resetFilter}>
             <RotateCcw className="w-4 h-4" /> 초기화
           </Button>
@@ -415,14 +426,23 @@ export default function MediaManagePanel() {
             rowData={items}
             getRowId={(params) => String(params.data.id)}
             columnDefs={columnDefs}
-            quickFilterText={searchTerm}
             rowHeight={48}
             domLayout="autoHeight"
             tooltipShowDelay={300}
             defaultColDef={{ resizable: true, sortable: true }}
-            overlayNoRowsTemplate={`업로드된 ${typeLabel} 파일이 없습니다.`}
+            overlayNoRowsTemplate={keyword || category !== ALL_CATEGORY ? '조건에 맞는 파일이 없습니다.' : `업로드된 ${typeLabel} 파일이 없습니다.`}
           />
         </div>
+      )}
+
+      {!isLoading && items.length > 0 && (
+        <LoadMoreButton
+          loaded={items.length}
+          total={total}
+          hasMore={hasNextPage}
+          loading={isFetchingNextPage}
+          onClick={() => fetchNextPage()}
+        />
       )}
 
       {/* 미디어 미리보기 모달 */}
