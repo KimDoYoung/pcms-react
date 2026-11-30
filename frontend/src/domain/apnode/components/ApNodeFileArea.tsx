@@ -15,6 +15,8 @@
  *   - onSetSelectedIds: 선택 상태 업데이트 (그리드/리스트 체크박스 공통)
  *   - onRename/onView/onDownload/onDelete: 아이템 액션 콜백
  *   - onPublicShare: 아이템의 공개 링크 관리 모달 열기 콜백
+ *   - focusId: 목록이 로드되면 해당 항목으로 스크롤하고 잠깐 강조 (검색 결과에서 이동할 때 사용)
+ *   - onFocusDone: 강조를 마친 뒤 호출 (호출부에서 focusId 를 비우도록)
  *
  * 마우스로 항목을 호버한 상태에서의 단축키 동작:
  *   - Space: 해당 항목 선택/해제 토글
@@ -24,7 +26,7 @@
  *   - Delete: 삭제 (Delete)
  * (입력 필드에 포커스가 있을 때는 동작하지 않음).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Eye, Folder, Globe, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
 import { copyTextToClipboard, formatDate, formatFileSize } from '@/lib/utils'
 import { useMessage } from '@/shared/hooks/useMessage'
@@ -52,6 +54,8 @@ interface ApNodeFileAreaProps {
   onDownload: (node: ApNode) => void
   onDelete: (node: ApNode) => void
   onPublicShare?: (node: ApNode) => void
+  focusId?: string | null
+  onFocusDone?: () => void
 }
 
 export default function ApNodeFileArea({
@@ -75,8 +79,29 @@ export default function ApNodeFileArea({
   onDownload,
   onDelete,
   onPublicShare,
+  focusId,
+  onFocusDone,
 }: ApNodeFileAreaProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const areaRef = useRef<HTMLDivElement>(null)
+
+  // 폴더 이동 후 목록이 비동기로 로드되므로, 대상 항목이 그려진 뒤에 스크롤/강조한다.
+  // 강조는 Web Animations API 로 처리해 React 가 관리하는 className 과 충돌하지 않게 한다.
+  useEffect(() => {
+    if (!focusId || isLoading) return
+    const el = areaRef.current?.querySelector<HTMLElement>(`[data-node-id="${focusId}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.animate(
+      // 리스트 뷰의 <tr> 은 box-shadow 가 약하게 보여 배경색도 함께 깜빡인다.
+      [
+        { boxShadow: '0 0 0 3px rgb(251 191 36)', backgroundColor: 'rgb(254 243 199)' },
+        { boxShadow: '0 0 0 0 rgb(251 191 36 / 0)', backgroundColor: 'transparent' },
+      ],
+      { duration: 800, iterations: 3 },
+    )
+    onFocusDone?.()
+  }, [focusId, isLoading, currentItems, onFocusDone])
   const { showMessage } = useMessage()
 
   async function handleCopyPublicLink(node: ApNode) {
@@ -134,6 +159,7 @@ export default function ApNodeFileArea({
 
   return (
     <section
+      ref={areaRef}
       className="flex-1 flex flex-col min-w-0 bg-white relative overflow-hidden"
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
@@ -245,6 +271,7 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
         return (
           <div
             key={item.id}
+            data-node-id={item.id}
             onDoubleClick={() => onItemDblClick(item)}
             onContextMenu={(e) => onContextMenu(e, item)}
             onClick={(e) => onItemClick(e, item.id)}
@@ -408,6 +435,7 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
             return (
               <tr
                 key={item.id}
+                data-node-id={item.id}
                 onDoubleClick={() => onItemDblClick(item)}
                 onContextMenu={(e) => onContextMenu(e, item)}
                 onClick={(e) => onItemClick(e, item.id)}

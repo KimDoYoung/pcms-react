@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -29,6 +30,8 @@ public class ApNodeDto {
     private boolean brokenLink;
 
     private String pathStr;
+    /** 검색 결과 전용: 루트부터 상위 폴더까지 (자기 자신 제외). 경로 단계별 이동에 사용 */
+    private List<PathItem> pathNodes;
 
     private String fileUrl;
     private String thumbnailUrl;
@@ -44,4 +47,12 @@ public class ApNodeDto {
     private String shareKey;
     private int publicViewCount;
     private String publicUrl;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PathItem {
+        private String id;
+        private String name;
+    }
 }

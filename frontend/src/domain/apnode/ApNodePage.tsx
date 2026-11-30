@@ -17,7 +17,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/components/ui/toggle-grou
 import ApNodeSidebar from '@/domain/apnode/components/ApNodeSidebar'
 import ApNodeContextMenu from '@/domain/apnode/components/ApNodeContextMenu'
 import ApNodeModals from '@/domain/apnode/components/ApNodeModals'
-import ApNodeSearchModal from '@/domain/apnode/components/ApNodeSearchModal'
 import ApNodeFileArea from '@/domain/apnode/components/ApNodeFileArea'
 import ApNodePublicShareModal from '@/domain/apnode/components/ApNodePublicShareModal'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
@@ -39,9 +38,20 @@ export default function ApNodePage() {
 
   const [filterText, setFilterText] = useState('')
   const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all')
-  const [searchOpen, setSearchOpen] = useState(false)
+  // 'folder': 현재 폴더를 입력 즉시 필터 / 'all': Enter 로 전체 트리 검색
+  const [searchScope, setSearchScope] = useState<'folder' | 'all'>('folder')
   const [searchMode, setSearchMode] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [focusId, setFocusId] = useState<string | null>(null)
+  // 전체 검색 결과에서 키보드(↑/↓/Enter)로 고르는 항목. 새 검색마다 첫 항목으로 되돌린다.
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery)
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery)
+    setActiveIndex(0)
+  }
+  const resultListRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const [createFolderOpen, setCreateFolderOpen] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
@@ -85,7 +95,7 @@ export default function ApNodePage() {
 
   const displayItems = currentItems
     .filter((n) => (publicFilter === 'all' ? true : publicFilter === 'public' ? !!n.isPublic : !n.isPublic))
-    .filter((n) => (filterText.trim() ? n.name.toLowerCase().includes(filterText.toLowerCase()) : true))
+    .filter((n) => (searchScope === 'folder' && filterText.trim() ? n.name.toLowerCase().includes(filterText.toLowerCase()) : true))
 
   const { data: searchResults = [], isFetching: isSearching } = useQuery({
     queryKey: ['apnode-search', searchQuery],
@@ -102,6 +112,97 @@ export default function ApNodePage() {
     setFilterText('')
     setSearchMode(false)
     setSearchQuery('')
+  }, [])
+
+  // ── 검색 ──
+  const SEARCH_MAX = 100 // 백엔드 searchByName LIMIT 과 동일
+
+  function runSearch(text: string) {
+    const q = text.trim()
+    if (q.length < 2) {
+      showMessage('전체 검색은 2글자 이상 입력하세요.', 'warning')
+      return
+    }
+    setSearchQuery(q)
+    setSearchMode(true)
+  }
+
+  function clearSearch() {
+    setFilterText('')
+    setSearchMode(false)
+    setSearchQuery('')
+  }
+
+  function changeScope(scope: 'folder' | 'all') {
+    setSearchScope(scope)
+    if (scope === 'all' && filterText.trim().length >= 2) {
+      runSearch(filterText)
+    } else {
+      setSearchMode(false)
+      setSearchQuery('')
+    }
+    searchInputRef.current?.focus()
+  }
+
+  // 폴더는 그 폴더로, 파일/링크는 상위 폴더로 이동한 뒤 해당 항목을 선택·강조한다.
+  function openSearchResult(node: ApNode) {
+    if (node.nodeType === 'D') {
+      navigate(node.id)
+      return
+    }
+    navigate(node.parentId ?? null)
+    setSelectedIds(new Set([node.id]))
+    setFocusId(node.id)
+  }
+
+  const clearFocus = useCallback(() => setFocusId(null), [])
+
+  const activeResultIndex = Math.min(activeIndex, Math.max(searchResults.length - 1, 0))
+
+  useEffect(() => {
+    if (!searchMode) return
+    resultListRef.current
+      ?.querySelector<HTMLElement>(`[data-result-idx="${activeResultIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [activeResultIndex, searchMode])
+
+  // 검색창에서: ↑/↓ 결과 이동, Enter 는 검색어가 그대로면 선택 항목 열기 / 바뀌었으면 새로 검색
+  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    const hasResults = searchMode && searchResults.length > 0
+    if (e.key === 'ArrowDown' && hasResults) {
+      e.preventDefault()
+      setActiveIndex(Math.min(activeResultIndex + 1, searchResults.length - 1))
+    } else if (e.key === 'ArrowUp' && hasResults) {
+      e.preventDefault()
+      setActiveIndex(Math.max(activeResultIndex - 1, 0))
+    } else if (e.key === 'Enter' && searchScope === 'all') {
+      if (hasResults && filterText.trim() === searchQuery) openSearchResult(searchResults[activeResultIndex])
+      else runSearch(filterText)
+    } else if (e.key === 'Escape') {
+      clearSearch()
+      e.currentTarget.blur()
+    }
+  }
+
+  // '/' 또는 Ctrl+K 로 검색창 포커스 (입력 중일 때는 '/' 무시)
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      // 탭 레이아웃은 비활성 탭도 display:none 으로 마운트해 두므로, 검색창이 보일 때만 반응한다.
+      if (!searchInputRef.current || searchInputRef.current.offsetParent === null) return
+      const target = e.target as HTMLElement
+      const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      } else if (e.key === '/' && !typing) {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   // ── Mutations ──
@@ -374,25 +475,34 @@ export default function ApNodePage() {
               <ToggleGroupItem value="public" className="text-xs h-7 px-2.5">공개</ToggleGroupItem>
               <ToggleGroupItem value="private" className="text-xs h-7 px-2.5">비공개</ToggleGroupItem>
             </ToggleGroup>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={searchScope}
+              onValueChange={(v) => { if (v) changeScope(v as 'folder' | 'all') }}
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="folder" className="text-xs h-7 px-2.5" title="현재 폴더 안에서 입력 즉시 필터">현재 폴더</ToggleGroupItem>
+              <ToggleGroupItem value="all" className="text-xs h-7 px-2.5" title="전체 폴더에서 이름으로 찾기 (Enter)">전체</ToggleGroupItem>
+            </ToggleGroup>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={filterText}
-                onChange={(e) => { setFilterText(e.target.value); if (searchMode) { setSearchMode(false); setSearchQuery('') } }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && filterText.trim().length >= 2) {
-                    setSearchQuery(filterText.trim())
-                    setSearchMode(true)
-                  }
-                }}
-                placeholder="필터... (Enter: 전체 검색)"
-                className="pl-8 pr-7 py-1 text-sm border border-gray-200 rounded-lg w-52 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                onChange={(e) => setFilterText(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={searchScope === 'all' ? '전체에서 찾기 (Enter)' : '현재 폴더 필터 ( / )'}
+                className={`pl-8 pr-7 py-1 text-sm border rounded-lg w-52 focus:outline-none focus:ring-2 ${
+                  searchScope === 'all' ? 'border-purple-200 focus:ring-purple-300' : 'border-gray-200 focus:ring-blue-300'
+                }`}
               />
               {filterText && (
                 <button
                   type="button"
-                  onClick={() => { setFilterText(''); setSearchMode(false); setSearchQuery('') }}
+                  onClick={clearSearch}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -415,10 +525,6 @@ export default function ApNodePage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setSearchOpen(true)}>
-                  <Search className="w-4 h-4 mr-2 text-purple-500" /> 찾기
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
                   <Upload className="w-4 h-4 mr-2 text-green-500" /> 업로드
                 </DropdownMenuItem>
@@ -521,22 +627,34 @@ export default function ApNodePage() {
 
           {searchMode ? (
             <div className="flex-1 overflow-y-auto p-4">
-              <p className="text-xs text-gray-400 mb-2">
-                &ldquo;{searchQuery}&rdquo; 전체 검색 결과 {isSearching ? '...' : `${searchResults.length}건`}
-              </p>
-              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs text-gray-400">
+                  &ldquo;{searchQuery}&rdquo; 전체 검색 결과 {isSearching ? '...' : `${searchResults.length}건`}
+                  {!isSearching && searchResults.length >= SEARCH_MAX && ` (최대 ${SEARCH_MAX}건까지 표시 — 검색어를 더 구체적으로)`}
+                  {!isSearching && searchResults.length > 0 && ' · ↑↓ 이동, Enter 열기'}
+                </p>
+                <button type="button" onClick={clearSearch} className="text-xs text-gray-500 hover:text-gray-800">
+                  검색 닫기 ✕
+                </button>
+              </div>
+              <div ref={resultListRef} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 {isSearching && (
                   <p className="text-center py-14 text-gray-400 text-sm">검색 중...</p>
                 )}
                 {!isSearching && searchResults.length === 0 && (
                   <p className="text-center py-14 text-gray-400 text-sm">검색 결과가 없습니다</p>
                 )}
-                {searchResults.map((node) => (
-                  <button
+                {searchResults.map((node, idx) => (
+                  <div
                     key={node.id}
-                    type="button"
-                    onClick={() => navigate(node.nodeType === 'D' ? node.id : (node.parentId ?? null))}
-                    className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 hover:bg-blue-50 transition-colors text-left"
+                    data-result-idx={idx}
+                    role="button"
+                    tabIndex={-1}
+                    onClick={() => openSearchResult(node)}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={`w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 border-l-2 transition-colors text-left cursor-pointer ${
+                      idx === activeResultIndex ? 'bg-blue-50 border-l-blue-500' : 'border-l-transparent'
+                    }`}
                   >
                     {node.nodeType === 'D'
                       ? <Folder className="w-4 h-4 text-yellow-500 shrink-0" />
@@ -546,9 +664,30 @@ export default function ApNodePage() {
                     }
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-800 truncate">{node.name}</p>
-                      {node.pathStr && <p className="text-xs text-gray-400 truncate">{node.pathStr}</p>}
+                      {/* 경로 각 단계를 눌러 그 폴더로 바로 이동 */}
+                      <div className="flex items-center flex-wrap gap-0.5 text-xs text-gray-400">
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); navigate(null) }}
+                          className="hover:text-blue-600 hover:underline"
+                        >
+                          /
+                        </button>
+                        {(node.pathNodes ?? []).map((p) => (
+                          <span key={p.id} className="flex items-center gap-0.5">
+                            <ChevronRight className="w-3 h-3 text-gray-300" />
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); navigate(p.id) }}
+                              className="hover:text-blue-600 hover:underline"
+                            >
+                              {p.name}
+                            </button>
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -574,6 +713,8 @@ export default function ApNodePage() {
               onDownload={handleDownload}
               onDelete={handleDelete}
               onPublicShare={(node) => setShareModalNode(node)}
+              focusId={focusId}
+              onFocusDone={clearFocus}
             />
           )}
         </div>
@@ -629,12 +770,6 @@ export default function ApNodePage() {
         onUpload={() => fileInputRef.current?.click()}
         onPaste={handlePaste}
         onCancelClipboard={() => setClipboard(null)}
-      />
-
-      <ApNodeSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onNavigate={(id) => { navigate(id); setSearchOpen(false) }}
       />
 
       <ApNodeModals
