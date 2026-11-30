@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.co.kalpa.pcms.domain.media.service.MediaMapper">
+
+    <sql id="mediaColumns">
+        m.id, m.file_id as fileId, m.media_type as mediaType,
+        m.category, m.description,
+        m.created_at as createdAt, m.updated_at as updatedAt,
+        f.org_file_name as orgFileName, f.file_size as fileSize, f.mime_type as mimeType
+    </sql>
+
+    <insert id="insertMedia" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO cms.media (file_id, media_type, category, description)
+        VALUES (#{fileId}, #{mediaType}, #{category}, #{description})
+    </insert>
+
+    <select id="selectMediaById" resultType="kr.co.kalpa.pcms.domain.media.entity.Media">
+        SELECT <include refid="mediaColumns"/>
+        FROM cms.media m
+        JOIN cms.files f ON f.file_id = m.file_id
+        WHERE m.id = #{id}
+    </select>
+
+    <update id="updateMedia">
+        UPDATE cms.media
+        SET category    = #{category},
+            description = #{description},
+            updated_at  = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectMediaList" resultType="kr.co.kalpa.pcms.domain.media.entity.Media">
+        SELECT <include refid="mediaColumns"/>
+        FROM cms.media m
+        JOIN cms.files f ON f.file_id = m.file_id
+        <where>
+            <if test="mediaType != null and mediaType != ''">
+                AND m.media_type = #{mediaType}
+            </if>
+            <if test="category != null and category != ''">
+                AND m.category = #{category}
+            </if>
+        </where>
+        ORDER BY m.created_at DESC
+    </select>
+
+    <select id="selectCategories" resultType="string">
+        SELECT DISTINCT category
+        FROM cms.media
+        WHERE category IS NOT NULL AND category != ''
+        <if test="mediaType != null and mediaType != ''">
+            AND media_type = #{mediaType}
+        </if>
+        ORDER BY category
+    </select>
+
+</mapper>

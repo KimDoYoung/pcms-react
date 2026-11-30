@@ -2,6 +2,7 @@
  * 목적: 비디오/오디오/유튜브/스티커를 삽입하기 위한 선택 모달. 마크다운 에디터(MdSplitEditor)와
  *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 열릴 때마다 '스티커' 탭이 기본 선택된다.
  *       비디오/오디오는 이미 업로드된 목록에서 고르고(업로드는 '미디어관리' 메뉴에서), 유튜브 링크를 붙여넣을 수 있다.
+ *       비디오/오디오 목록(/media)은 분류 배지와 설명을 함께 보여준다.
  *       스티커는 키워드 + '태그' 패널(다중 선택 후 '확인' 시 조회, 하나라도 일치하면 포함)로 검색하며,
  *       스티커 업로드는 스티커 관리 화면이나 '웹 스티커 찾기'에서 한다.
  *       스티커 탭의 '삽입'은 드롭다운으로 기본(인라인)/좌측 감싸기/우측 감싸기 중 하나를 골라 바로 삽입한다.
@@ -25,7 +26,7 @@ import { apiClient } from '@/lib/apiClient'
 import { formatFileSize } from '@/lib/utils'
 import { extractYouTubeId } from '@/lib/youtube'
 import {
-  type MediaFile,
+  type MediaItem,
   type StickerFile,
   mediaDownloadUrl,
   mediaLabel,
@@ -69,7 +70,7 @@ const WRAP_OPTIONS: { wrap: WrapMode; label: string }[] = [
 
 export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const [tab, setTab] = useState<Tab>('sticker')
-  const [selected, setSelected] = useState<MediaFile | null>(null)
+  const [selected, setSelected] = useState<MediaItem | null>(null)
   const [selectedSticker, setSelectedSticker] = useState<StickerFile | null>(null)
   const [stickerSearch, setStickerSearch] = useState('')
   const [selectedStickerTags, setSelectedStickerTags] = useState<string[]>([])
@@ -91,10 +92,10 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
     }
   }
 
-  const mediaType = tab === 'audio' ? 'audio' : 'video'
-  const { data: items = [], isLoading } = useQuery<MediaFile[]>({
-    queryKey: ['media-files', mediaType],
-    queryFn: () => apiClient.get<MediaFile[]>('/files/media', { params: { type: mediaType } }),
+  const mediaType = tab === 'audio' ? 'AUDIO' : 'VIDEO'
+  const { data: items = [], isLoading } = useQuery<MediaItem[]>({
+    queryKey: ['media', mediaType],
+    queryFn: () => apiClient.get<MediaItem[]>('/media', { params: { mediaType } }),
     enabled: open && (tab === 'video' || tab === 'audio'),
   })
 
@@ -373,7 +374,19 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                         selected?.fileId === item.fileId ? 'bg-indigo-50' : 'hover:bg-gray-50'
                       }`}
                     >
-                      <span className="text-xs font-mono text-gray-700 truncate">{item.orgFileName}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          {item.category && (
+                            <span className="shrink-0 text-[10px] font-medium text-indigo-600 bg-indigo-50 px-1.5 rounded">
+                              {item.category}
+                            </span>
+                          )}
+                          <span className="text-xs font-mono text-gray-700 truncate">{item.orgFileName}</span>
+                        </span>
+                        {item.description && (
+                          <span className="block text-[10px] text-gray-400 truncate">{item.description}</span>
+                        )}
+                      </span>
                       <span className="text-[10px] text-gray-400 shrink-0">{formatFileSize(item.fileSize)}</span>
                     </button>
                   ))

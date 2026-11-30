@@ -68,27 +68,6 @@ public class FileController {
         return ResponseEntity.ok(Map.of("url", url));
     }
 
-    @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> uploadMedia(@RequestParam("file") MultipartFile file) {
-        try {
-            CmsFile saved = fileUploadService.uploadMedia(file);
-            return ResponseEntity.ok(Map.of(
-                "fileId", saved.getFileId(),
-                "orgFileName", saved.getOrgFileName(),
-                "mimeType", saved.getMimeType() != null ? saved.getMimeType() : "",
-                "fileSize", saved.getFileSize()
-            ));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-        }
-    }
-
-    @GetMapping("/media")
-    public ResponseEntity<List<CmsFile>> getMediaFiles(@RequestParam("type") String type) {
-        String prefix = "audio".equalsIgnoreCase(type) ? "audio/" : "video/";
-        return ResponseEntity.ok(fileUploadService.getMediaFiles(prefix));
-    }
-
     @PostMapping(value = "/sticker", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> uploadSticker(
             @RequestParam("file") MultipartFile file,

@@ -1,24 +1,34 @@
 /**
- * 목적: 마크다운 에디터에서 삽입할 수 있는 비디오/오디오 파일을 업로드/삭제/조회하고
- *       마크다운 삽입 태그(`![이름](url)`)를 복사하거나 파일 이름을 변경하는 관리 패널.
- *       파일이 많아질 때를 대비해 AG Grid로 목록을 표시하며 검색/미리보기/다운로드를 지원한다.
+ * 목적: 마크다운/HTML 에디터에 삽입할 수 있는 비디오/오디오(cms.media)를 관리하는 패널.
+ *       업로드 시 분류/설명을 함께 등록하고, 목록은 비디오/오디오 탭 + 분류 필터 + 검색으로 좁힌다.
+ *       마크다운 삽입 태그(`![이름](url)`) 복사, 수정(파일명/분류/설명), 미리보기, 다운로드, 삭제를 지원한다.
+ *       분류는 자유입력이며 기존 분류를 자동완성으로 제안한다.
  *
  * 사용법:
  *   <MediaManagePanel />
- *   SettingsPage 안에 섹션으로 삽입해 사용한다 (독립 라우트 없음, AssetManagePanel과 동일한 톤).
+ *   MediaManagePage(/videos, 메뉴 '미디어관리') 에서 사용한다.
  *
  * props: 없음
  */
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AgGridReact } from 'ag-grid-react'
 import { AllCommunityModule, ModuleRegistry, type ColDef, type ICellRendererParams } from 'ag-grid-community'
-import { Upload, Trash2, Copy, Video, Music, Pencil, Play, Download } from 'lucide-react'
+import { Upload, Trash2, Copy, Video, Music, Pencil, Play, Download, RotateCcw } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
-import { formatFileSize, copyTextToClipboard } from '@/lib/utils'
-import { type MediaFile, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
+import { formatDate, formatFileSize, copyTextToClipboard } from '@/lib/utils'
+import { type MediaItem, type MediaType, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import { Label } from '@/shared/components/ui/label'
+import { Textarea } from '@/shared/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/components/ui/select'
 import { useMessage } from '@/shared/hooks/useMessage'
 import {
   Dialog,
@@ -30,88 +40,162 @@ import {
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
-type Tab = 'video' | 'audio'
-
 const MAX_UPLOAD_SIZE = 300 * 1024 * 1024 // 백엔드 spring.servlet.multipart.max-file-size와 동일
+const ALL_CATEGORY = '__ALL__' // Radix Select는 빈 문자열 value를 허용하지 않는다
+
+const TYPE_META: Record<MediaType, { label: string; accept: string }> = {
+  VIDEO: { label: '비디오', accept: '.mp4,.webm,.ogg' },
+  AUDIO: { label: '오디오', accept: '.mp3,.wav,.m4a,.ogg' },
+}
 
 function getExt(filename: string): string {
   const idx = filename.lastIndexOf('.')
   return idx > 0 ? filename.slice(idx) : ''
 }
 
+function errorText(e: unknown, fallback: string): string {
+  const data = (e as { response?: { data?: unknown } })?.response?.data
+  return typeof data === 'string' && data ? data : fallback
+}
+
+interface MetaForm {
+  name: string
+  category: string
+  description: string
+}
+
+const EMPTY_FORM: MetaForm = { name: '', category: '', description: '' }
+
 export default function MediaManagePanel() {
-  const [tab, setTab] = useState<Tab>('video')
-  const [uploading, setUploading] = useState(false)
-  const [renameItem, setRenameItem] = useState<MediaFile | null>(null)
-  const [newName, setNewName] = useState('')
-  const [previewItem, setPreviewItem] = useState<MediaFile | null>(null)
+  const [mediaType, setMediaType] = useState<MediaType>('VIDEO')
+  const [category, setCategory] = useState(ALL_CATEGORY)
   const [searchTerm, setSearchTerm] = useState('')
+  const [previewItem, setPreviewItem] = useState<MediaItem | null>(null)
+
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  const [editItem, setEditItem] = useState<MediaItem | null>(null)
+  const [form, setForm] = useState<MetaForm>(EMPTY_FORM)
+
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const categoryListId = useId()
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
 
-  const { data: items = [], isLoading } = useQuery<MediaFile[]>({
-    queryKey: ['media-files', tab],
-    queryFn: () => apiClient.get<MediaFile[]>('/files/media', { params: { type: tab } }),
+  const typeLabel = TYPE_META[mediaType].label
+
+  const { data: items = [], isLoading } = useQuery<MediaItem[]>({
+    queryKey: ['media', mediaType, category],
+    queryFn: () =>
+      apiClient.get<MediaItem[]>('/media', {
+        params: { mediaType, ...(category !== ALL_CATEGORY ? { category } : {}) },
+      }),
   })
 
-  async function handleUpload(file: File) {
+  const { data: categories = [] } = useQuery<string[]>({
+    queryKey: ['media-categories', mediaType],
+    queryFn: () => apiClient.get<string[]>('/media/categories', { params: { mediaType } }),
+  })
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ['media'] })
+    queryClient.invalidateQueries({ queryKey: ['media-categories'] })
+  }
+
+  function changeMediaType(next: MediaType) {
+    setMediaType(next)
+    setCategory(ALL_CATEGORY)
+  }
+
+  function resetFilter() {
+    setCategory(ALL_CATEGORY)
+    setSearchTerm('')
+  }
+
+  function openUpload() {
+    setUploadFile(null)
+    setForm(EMPTY_FORM)
+    setUploadOpen(true)
+  }
+
+  function pickFile(file: File) {
     if (file.size > MAX_UPLOAD_SIZE) {
       showMessage(`파일 크기가 너무 큽니다. (${formatFileSize(file.size)} / 최대 ${formatFileSize(MAX_UPLOAD_SIZE)})`, 'error')
       return
     }
+    setUploadFile(file)
+  }
+
+  async function handleUpload() {
+    if (!uploadFile) return
     setUploading(true)
     try {
       const formData = new FormData()
-      formData.append('file', file)
-      await apiClient.post('/files/media', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      queryClient.invalidateQueries({ queryKey: ['media-files', tab] })
+      formData.append('file', uploadFile)
+      formData.append('mediaType', mediaType)
+      formData.append('category', form.category.trim())
+      formData.append('description', form.description.trim())
+      await apiClient.post('/media', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      refresh()
       showMessage('업로드되었습니다.', 'success')
-    } catch {
-      showMessage('업로드 중 오류가 발생했습니다. (mp4/webm/ogg 또는 mp3/wav/m4a 파일만 가능)', 'error')
+      setUploadOpen(false)
+    } catch (e) {
+      showMessage(errorText(e, '업로드 중 오류가 발생했습니다. (mp4/webm/ogg 또는 mp3/wav/m4a 파일만 가능)'), 'error')
     } finally {
       setUploading(false)
     }
   }
 
-  async function handleDelete(item: MediaFile) {
-    if (!confirm(`"${item.orgFileName}"을(를) 삭제하시겠습니까?`)) return
+  function openEdit(item: MediaItem) {
+    const ext = getExt(item.orgFileName)
+    setEditItem(item)
+    setForm({
+      name: item.orgFileName.slice(0, item.orgFileName.length - ext.length),
+      category: item.category ?? '',
+      description: item.description ?? '',
+    })
+  }
+
+  async function handleEdit() {
+    if (!editItem) return
+    const name = form.name.trim()
+    if (!name) {
+      showMessage('파일명을 입력해 주세요.', 'error')
+      return
+    }
+    if (name.includes('..') || name.includes('/') || name.includes('\\')) {
+      showMessage('파일명에 사용할 수 없는 문자가 포함되어 있습니다.', 'error')
+      return
+    }
     try {
-      await apiClient.delete(`/files/${item.fileId}`)
-      queryClient.invalidateQueries({ queryKey: ['media-files', tab] })
+      await apiClient.put(`/media/${editItem.id}`, {
+        orgFileName: name,
+        category: form.category.trim(),
+        description: form.description.trim(),
+      })
+      refresh()
+      showMessage('수정되었습니다.', 'success')
+      setEditItem(null)
+    } catch (e) {
+      showMessage(errorText(e, '수정 중 오류가 발생했습니다.'), 'error')
+    }
+  }
+
+  async function handleDelete(item: MediaItem) {
+    if (!confirm(`"${item.orgFileName}"을(를) 삭제하시겠습니까?\n에디터 본문에 삽입된 곳에서는 재생되지 않게 됩니다.`)) return
+    try {
+      await apiClient.delete(`/media/${item.id}`)
+      refresh()
       showMessage('삭제되었습니다.', 'success')
-      if (previewItem?.fileId === item.fileId) setPreviewItem(null)
+      if (previewItem?.id === item.id) setPreviewItem(null)
     } catch {
       showMessage('삭제 중 오류가 발생했습니다.', 'error')
     }
   }
 
-  function openRename(item: MediaFile) {
-    setRenameItem(item)
-    const ext = getExt(item.orgFileName)
-    setNewName(item.orgFileName.slice(0, item.orgFileName.length - ext.length))
-  }
-
-  async function handleRename() {
-    if (!renameItem || !newName.trim()) return
-    const trimmed = newName.trim()
-    if (trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\')) {
-      showMessage('파일명에 사용할 수 없는 문자가 포함되어 있습니다.', 'error')
-      return
-    }
-    const ext = getExt(renameItem.orgFileName)
-    const finalName = trimmed + ext
-    try {
-      await apiClient.patch(`/files/${renameItem.fileId}/rename`, { newName: finalName })
-      queryClient.invalidateQueries({ queryKey: ['media-files', tab] })
-      showMessage('이름이 변경되었습니다.', 'success')
-      setRenameItem(null)
-    } catch {
-      showMessage('이름 변경 중 오류가 발생했습니다.', 'error')
-    }
-  }
-
-  async function handleCopyTag(item: MediaFile) {
+  async function handleCopyTag(item: MediaItem) {
     const tag = `![${mediaLabel(item)}](${mediaDownloadUrl(item)})`
     try {
       await copyTextToClipboard(tag)
@@ -121,7 +205,7 @@ export default function MediaManagePanel() {
     }
   }
 
-  async function handleDownload(item: MediaFile) {
+  async function handleDownload(item: MediaItem) {
     try {
       const res = await fetch(mediaDownloadUrl(item))
       if (!res.ok) throw new Error('download failed')
@@ -137,13 +221,13 @@ export default function MediaManagePanel() {
     }
   }
 
-  const columnDefs: ColDef<MediaFile>[] = [
+  const columnDefs: ColDef<MediaItem>[] = [
     {
-      headerName: '미리보기',
-      width: 90,
+      headerName: '재생',
+      width: 70,
       sortable: false,
       filter: false,
-      cellRenderer: (params: ICellRendererParams<MediaFile>) => (
+      cellRenderer: (params: ICellRendererParams<MediaItem>) => (
         <button
           type="button"
           onClick={() => params.data && setPreviewItem(params.data)}
@@ -155,25 +239,51 @@ export default function MediaManagePanel() {
       ),
     },
     {
+      field: 'category',
+      headerName: '분류',
+      width: 130,
+      cellRenderer: (params: ICellRendererParams<MediaItem>) =>
+        params.value ? (
+          <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">
+            {params.value as string}
+          </span>
+        ) : null,
+    },
+    {
       field: 'orgFileName',
       headerName: '파일명',
       flex: 2,
-      minWidth: 220,
+      minWidth: 200,
       cellClass: 'font-mono text-gray-700 text-[13px]',
+    },
+    {
+      field: 'description',
+      headerName: '설명',
+      flex: 2,
+      minWidth: 200,
+      cellClass: 'text-gray-600 text-[13px]',
+      tooltipField: 'description',
     },
     {
       field: 'fileSize',
       headerName: '크기',
-      width: 120,
+      width: 100,
       cellClass: 'text-gray-500 text-[13px]',
       valueFormatter: (params) => formatFileSize(params.value as number),
     },
     {
+      field: 'createdAt',
+      headerName: '등록일',
+      width: 120,
+      cellClass: 'text-gray-500 text-[13px]',
+      valueFormatter: (params) => (params.value ? formatDate(params.value as string, false) : ''),
+    },
+    {
       headerName: '액션',
-      width: 260,
+      width: 230,
       sortable: false,
       filter: false,
-      cellRenderer: (params: ICellRendererParams<MediaFile>) => {
+      cellRenderer: (params: ICellRendererParams<MediaItem>) => {
         const item = params.data
         if (!item) return null
         return (
@@ -188,11 +298,11 @@ export default function MediaManagePanel() {
             </button>
             <button
               type="button"
-              onClick={() => openRename(item)}
+              onClick={() => openEdit(item)}
               className="px-2 py-1 bg-white hover:bg-gray-100 border border-gray-200 text-amber-600 rounded text-[11px] font-bold inline-flex items-center gap-1"
-              title="이름 바꾸기"
+              title="파일명/분류/설명 수정"
             >
-              <Pencil className="w-3 h-3" /> 이름변경
+              <Pencil className="w-3 h-3" /> 수정
             </button>
             <button
               type="button"
@@ -216,6 +326,34 @@ export default function MediaManagePanel() {
     },
   ]
 
+  // 업로드/수정 다이얼로그 공용 분류·설명 입력 영역
+  const metaFields = (
+    <>
+      <div className="space-y-1.5">
+        <Label className="text-xs text-gray-500">분류</Label>
+        <Input
+          list={categoryListId}
+          value={form.category}
+          maxLength={50}
+          onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+          placeholder="예: 강의, 음악, 여행 (선택)"
+        />
+        <datalist id={categoryListId}>
+          {categories.map((c) => <option key={c} value={c} />)}
+        </datalist>
+      </div>
+      <div className="space-y-1.5">
+        <Label className="text-xs text-gray-500">설명</Label>
+        <Textarea
+          rows={3}
+          value={form.description}
+          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          placeholder="설명 (선택)"
+        />
+      </div>
+    </>
+  )
+
   return (
     <div className="p-6 bg-white rounded-xl border border-gray-200">
       <div className="flex items-center justify-between mb-4">
@@ -223,51 +361,49 @@ export default function MediaManagePanel() {
           <h3 className="text-lg font-semibold text-gray-800">미디어 관리 (비디오 · 오디오)</h3>
           <p className="text-sm text-gray-500">마크다운 에디터에 삽입할 수 있는 비디오/오디오 파일을 관리합니다.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={tab === 'video' ? '.mp4,.webm,.ogg' : '.mp3,.wav,.m4a,.ogg'}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) handleUpload(file)
-              e.target.value = ''
-            }}
-          />
-          <Button size="sm" disabled={uploading} onClick={() => fileInputRef.current?.click()} variant="navy">
-            <Upload className="w-4 h-4 mr-1" /> {uploading ? '업로드 중...' : '업로드'}
-          </Button>
-        </div>
+        <Button size="sm" onClick={openUpload} variant="navy">
+          <Upload className="w-4 h-4 mr-1" /> 업로드
+        </Button>
       </div>
 
-      <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex gap-2 p-0.5 bg-gray-100 rounded-md border border-gray-200 text-xs w-fit">
-          <button
-            type="button"
-            onClick={() => setTab('video')}
-            className={`px-3 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
-              tab === 'video' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            <Video className="w-3.5 h-3.5" /> 비디오
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('audio')}
-            className={`px-3 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
-              tab === 'audio' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            <Music className="w-3.5 h-3.5" /> 오디오
-          </button>
+          {(['VIDEO', 'AUDIO'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => changeMediaType(t)}
+              className={`px-3 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
+                mediaType === t ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              {t === 'VIDEO' ? <Video className="w-3.5 h-3.5" /> : <Music className="w-3.5 h-3.5" />}
+              {TYPE_META[t].label}
+            </button>
+          ))}
         </div>
-        <Input
-          placeholder="파일명 검색..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-60"
-        />
+        <div className="flex items-center gap-2">
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger className="w-40">
+              <SelectValue placeholder="분류" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CATEGORY}>전체 분류</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c} value={c}>{c}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            placeholder="파일명/설명 검색..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-60"
+          />
+          <Button variant="outline" size="sm" onClick={resetFilter}>
+            <RotateCcw className="w-4 h-4" /> 초기화
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -277,13 +413,14 @@ export default function MediaManagePanel() {
           <AgGridReact
             theme="legacy"
             rowData={items}
-            getRowId={(params) => String(params.data.fileId)}
+            getRowId={(params) => String(params.data.id)}
             columnDefs={columnDefs}
             quickFilterText={searchTerm}
             rowHeight={48}
             domLayout="autoHeight"
+            tooltipShowDelay={300}
             defaultColDef={{ resizable: true, sortable: true }}
-            overlayNoRowsTemplate={`업로드된 ${tab === 'video' ? '비디오' : '오디오'} 파일이 없습니다.`}
+            overlayNoRowsTemplate={`업로드된 ${typeLabel} 파일이 없습니다.`}
           />
         </div>
       )}
@@ -293,47 +430,95 @@ export default function MediaManagePanel() {
         <DialogContent className="max-w-2xl" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              {tab === 'video' ? <Video className="w-4 h-4 text-indigo-500" /> : <Music className="w-4 h-4 text-indigo-500" />}
+              {previewItem?.mediaType === 'AUDIO'
+                ? <Music className="w-4 h-4 text-indigo-500" />
+                : <Video className="w-4 h-4 text-indigo-500" />}
               <span className="truncate">{previewItem?.orgFileName}</span>
             </DialogTitle>
           </DialogHeader>
           {previewItem && (
-            <div className="bg-black rounded-lg flex items-center justify-center p-4">
-              {tab === 'video' ? (
-                <video src={mediaDownloadUrl(previewItem)} controls autoPlay className="max-w-full max-h-[440px] rounded" />
-              ) : (
-                <audio src={mediaDownloadUrl(previewItem)} controls autoPlay className="w-full" />
+            <>
+              <div className="bg-black rounded-lg flex items-center justify-center p-4">
+                {previewItem.mediaType === 'AUDIO' ? (
+                  <audio src={mediaDownloadUrl(previewItem)} controls autoPlay className="w-full" />
+                ) : (
+                  <video src={mediaDownloadUrl(previewItem)} controls autoPlay className="max-w-full max-h-[440px] rounded" />
+                )}
+              </div>
+              {previewItem.description && (
+                <p className="text-sm text-gray-600 whitespace-pre-wrap">{previewItem.description}</p>
               )}
-            </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!renameItem} onOpenChange={(open) => { if (!open) setRenameItem(null) }}>
-        <DialogContent className="max-w-sm" aria-describedby={undefined}>
+      {/* 업로드 모달 */}
+      <Dialog open={uploadOpen} onOpenChange={(open) => { if (!open && !uploading) setUploadOpen(false) }}>
+        <DialogContent className="max-w-md" aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle>이름 바꾸기</DialogTitle>
+            <DialogTitle>{typeLabel} 업로드</DialogTitle>
           </DialogHeader>
-          <div className="py-2">
-            <label className="text-xs text-gray-500 mb-1 block">새 파일명</label>
-            <div className="flex items-center gap-1">
-              <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleRename() }}
-                placeholder="확장자 제외한 이름"
-                className="flex-1"
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-gray-500">파일</Label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={TYPE_META[mediaType].accept}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) pickFile(file)
+                  e.target.value = ''
+                }}
               />
-              {renameItem && (
-                <span className="text-sm text-gray-500 font-mono shrink-0">
-                  {getExt(renameItem.orgFileName)}
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                  파일 선택
+                </Button>
+                <span className="text-xs text-gray-600 truncate">
+                  {uploadFile ? `${uploadFile.name} (${formatFileSize(uploadFile.size)})` : `${TYPE_META[mediaType].accept} 파일`}
                 </span>
-              )}
+              </div>
             </div>
+            {metaFields}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameItem(null)}>취소</Button>
-            <Button onClick={handleRename}>확인</Button>
+            <Button variant="outline" onClick={() => setUploadOpen(false)} disabled={uploading}>취소</Button>
+            <Button variant="navy" onClick={handleUpload} disabled={!uploadFile || uploading}>
+              {uploading ? '업로드 중...' : '업로드'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 수정 모달 */}
+      <Dialog open={!!editItem} onOpenChange={(open) => { if (!open) setEditItem(null) }}>
+        <DialogContent className="max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>미디어 수정</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-gray-500">파일명</Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="확장자 제외한 이름"
+                  className="flex-1"
+                />
+                {editItem && (
+                  <span className="text-sm text-gray-500 font-mono shrink-0">{getExt(editItem.orgFileName)}</span>
+                )}
+              </div>
+            </div>
+            {metaFields}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditItem(null)}>취소</Button>
+            <Button variant="navy" onClick={handleEdit}>수정</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
