@@ -17,11 +17,23 @@
  *   - onPublicShare: 아이템의 공개 링크 관리 모달 열기 콜백
  *   - focusId: 목록이 로드되면 해당 항목으로 스크롤하고 잠깐 강조 (검색 결과에서 이동할 때 사용)
  *   - onFocusDone: 강조를 마친 뒤 호출 (호출부에서 focusId 를 비우도록)
+ *   - onQuickLook: Space(또는 파일에서 Enter)로 Quick Look 미리보기 열기
+ *   - keyboardDisabled: true 면 단축키를 받지 않음 (Quick Look 등 위에 창이 떠 있을 때)
+ *   - cursorId: 키보드 커서가 있는 항목 (테두리로 표시)
+ *   - onCursorChange: 키보드로 커서를 옮길 때 호출 (호출부에서 커서 = 단일 선택으로 반영)
+ *   - onGoParent: Backspace 로 상위 폴더 이동
  *
- * 마우스로 항목을 호버한 상태에서의 단축키 동작:
- *   - Space: 해당 항목 선택/해제 토글
+ * 키보드 이동 (yazi/탐색기 방식):
+ *   - ← ↑ ↓ → (h k j l): 커서 이동. 그리드는 ↑↓ 가 한 줄(열 수만큼) 이동, 커서가 없으면 첫 항목부터
+ *   - Home / End: 처음 / 마지막
+ *   - Enter: 폴더면 진입, 파일이면 Quick Look
+ *   - Backspace: 상위 폴더
+ *
+ * 항목 단축키 (대상 = 마우스로 호버한 항목, 없으면 커서 항목):
+ *   - Space: Quick Look 미리보기
+ *   - x: 선택/해제 토글
  *   - r: 이름 변경 (Rename)
- *   - v: 파일 보기 (View)
+ *   - v: 파일 보기 (AView)
  *   - d: 다운로드 (Download)
  *   - Delete: 삭제 (Delete)
  * (입력 필드에 포커스가 있을 때는 동작하지 않음).
@@ -56,6 +68,11 @@ interface ApNodeFileAreaProps {
   onPublicShare?: (node: ApNode) => void
   focusId?: string | null
   onFocusDone?: () => void
+  onQuickLook?: (node: ApNode) => void
+  keyboardDisabled?: boolean
+  cursorId?: string | null
+  onCursorChange?: (id: string) => void
+  onGoParent?: () => void
 }
 
 export default function ApNodeFileArea({
@@ -81,6 +98,11 @@ export default function ApNodeFileArea({
   onPublicShare,
   focusId,
   onFocusDone,
+  onQuickLook,
+  keyboardDisabled = false,
+  cursorId = null,
+  onCursorChange,
+  onGoParent,
 }: ApNodeFileAreaProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const areaRef = useRef<HTMLDivElement>(null)
@@ -120,19 +142,67 @@ export default function ApNodeFileArea({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (!hoveredId) return
+      if (keyboardDisabled) return
+      // 탭 레이아웃은 비활성 탭도 display:none 으로 마운트해 두므로 화면에 보일 때만 반응한다.
+      if (!areaRef.current || areaRef.current.offsetParent === null) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
 
-      const hoveredItem = currentItems.find((i) => i.id === hoveredId)
-      if (!hoveredItem) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // 버튼에 포커스가 있으면 Space/Enter 는 버튼 클릭이므로 양보한다.
+      if (target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return
+
+      // ── 커서 이동 ──
+      const cursorIndex = currentItems.findIndex((i) => i.id === cursorId)
+      const moveTo = (index: number) => {
+        if (currentItems.length === 0) return
+        const next = currentItems[Math.max(0, Math.min(index, currentItems.length - 1))]
+        // 키보드로 움직이면 마우스 호버 대상은 버린다 (그대로 두면 단축키 대상이 마우스 쪽으로 간다)
+        setHoveredId(null)
+        onCursorChange?.(next.id)
+      }
+      const step = (delta: number) => moveTo(cursorIndex < 0 ? 0 : cursorIndex + delta)
+
+      switch (e.key) {
+        case 'ArrowLeft': case 'h': e.preventDefault(); step(-1); return
+        case 'ArrowRight': case 'l': e.preventDefault(); step(1); return
+        case 'ArrowUp': case 'k': e.preventDefault(); step(-gridColumns(areaRef.current)); return
+        case 'ArrowDown': case 'j': e.preventDefault(); step(gridColumns(areaRef.current)); return
+        case 'Home': e.preventDefault(); moveTo(0); return
+        case 'End': e.preventDefault(); moveTo(currentItems.length - 1); return
+        case 'Backspace': e.preventDefault(); onGoParent?.(); return
+      }
+
+      const targetItem = currentItems.find((i) => i.id === (hoveredId ?? cursorId))
+
+      if (e.key === 'Enter') {
+        if (!targetItem) return
+        e.preventDefault()
+        // 폴더(또는 폴더를 가리키는 링크)는 진입, 파일은 미리보기
+        if (targetItem.nodeType === 'D' || (targetItem.nodeType === 'L' && !targetItem.fileUrl)) onItemDblClick(targetItem)
+        else onQuickLook?.(targetItem)
+        return
+      }
 
       if (e.code === 'Space') {
+        const onlySelectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null
+        const quickItem = targetItem ?? currentItems.find((i) => i.id === onlySelectedId)
+        if (quickItem && onQuickLook) {
+          e.preventDefault()
+          onQuickLook(quickItem)
+        }
+        return
+      }
+
+      if (!targetItem) return
+      const hoveredItem = targetItem
+
+      if (e.code === 'KeyX' || e.key.toLowerCase() === 'x') {
         e.preventDefault()
         onSetSelectedIds((prev) => {
           const next = new Set(prev)
-          if (next.has(hoveredId)) next.delete(hoveredId)
-          else next.add(hoveredId)
+          if (next.has(hoveredItem.id)) next.delete(hoveredItem.id)
+          else next.add(hoveredItem.id)
           return next
         })
       } else if (e.code === 'KeyR' || e.key.toLowerCase() === 'r') {
@@ -155,7 +225,15 @@ export default function ApNodeFileArea({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [hoveredId, currentItems, onSetSelectedIds, onRename, onView, onDownload, onDelete])
+  }, [hoveredId, cursorId, currentItems, selectedIds, keyboardDisabled, onQuickLook, onCursorChange, onGoParent, onItemDblClick, onSetSelectedIds, onRename, onView, onDownload, onDelete])
+
+  // 커서가 바뀌거나(키보드 이동, 상위 폴더 복귀) 목록이 로드되면 커서 항목이 보이도록 스크롤
+  useEffect(() => {
+    if (!cursorId || isLoading) return
+    areaRef.current
+      ?.querySelector<HTMLElement>(`[data-node-id="${cursorId}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [cursorId, isLoading, currentItems])
 
   return (
     <section
@@ -193,6 +271,7 @@ export default function ApNodeFileArea({
             size={viewMode === 'bigGrid' ? 'lg' : 'sm'}
             items={currentItems}
             selectedIds={selectedIds}
+            cursorId={cursorId}
             onHoverChange={setHoveredId}
             onItemClick={onItemClick}
             onItemDblClick={onItemDblClick}
@@ -209,6 +288,7 @@ export default function ApNodeFileArea({
           <ListView
             items={currentItems}
             selectedIds={selectedIds}
+            cursorId={cursorId}
             onHoverChange={setHoveredId}
             onItemClick={onItemClick}
             onItemDblClick={onItemDblClick}
@@ -232,14 +312,29 @@ export default function ApNodeFileArea({
             <span className="ml-2 font-medium text-blue-600">({selectedIds.size}개 선택됨)</span>
           )}
         </span>
+        <span className="hidden md:inline">←↑↓→ 이동 · Enter 열기 · Space 미리보기 · <kbd className="font-mono">?</kbd> 단축키 도움말</span>
       </div>
     </section>
   )
 }
 
+// 그리드 열 수는 화면 폭에 따라 바뀌므로 첫 줄에 놓인 항목 수를 DOM 에서 센다 (리스트 뷰는 1).
+function gridColumns(root: HTMLElement | null): number {
+  const els = root?.querySelectorAll<HTMLElement>('[data-node-id]')
+  if (!els || els.length === 0 || els[0].tagName === 'TR') return 1
+  const top = els[0].offsetTop
+  let cols = 0
+  for (const el of els) {
+    if (el.offsetTop !== top) break
+    cols++
+  }
+  return Math.max(cols, 1)
+}
+
 // ── Grid View ──────────────────────────────────────────────────────────────
 
 interface GridViewProps {
+  cursorId: string | null
   items: ApNode[]
   selectedIds: Set<string>
   size: 'sm' | 'lg'
@@ -256,7 +351,7 @@ interface GridViewProps {
   onCopyPublicLink: (node: ApNode) => void
 }
 
-function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: GridViewProps) {
+function GridView({ items, selectedIds, cursorId, size, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: GridViewProps) {
   const isBig = size === 'lg'
   return (
     <div
@@ -278,7 +373,9 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
             onMouseEnter={() => onHoverChange(item.id)}
             onMouseLeave={() => onHoverChange(null)}
             className={`group relative border rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all flex flex-col items-center gap-2 ${isBig ? 'h-72' : 'h-40'} ${
-              isSelected ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-200' : 'bg-white border-gray-100 hover:border-gray-200'
+              item.id === cursorId
+                ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-400'
+                : isSelected ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-200' : 'bg-white border-gray-100 hover:border-gray-200'
             }`}
           >
             <div className="absolute top-2 left-2 z-10" onClick={(e) => e.stopPropagation()}>
@@ -394,6 +491,7 @@ function GridView({ items, selectedIds, size, onHoverChange, onItemClick, onItem
 // ── List View ──────────────────────────────────────────────────────────────
 
 interface ListViewProps {
+  cursorId: string | null
   items: ApNode[]
   selectedIds: Set<string>
   onHoverChange: (id: string | null) => void
@@ -410,7 +508,7 @@ interface ListViewProps {
   onCopyPublicLink: (node: ApNode) => void
 }
 
-function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSelectAll, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: ListViewProps) {
+function ListView({ items, selectedIds, cursorId, onHoverChange, onItemClick, onItemDblClick, onContextMenu, onSelectAll, onSetSelectedIds, onRename, onView, onDownload, onDelete, onPublicShare, onCopyPublicLink }: ListViewProps) {
   return (
     <div className="rounded-lg border border-gray-100 overflow-hidden">
       <table className="w-full table-fixed text-sm">
@@ -443,7 +541,7 @@ function ListView({ items, selectedIds, onHoverChange, onItemClick, onItemDblCli
                 onMouseLeave={() => onHoverChange(null)}
                 className={`border-b transition-colors group cursor-pointer ${
                   isSelected ? 'bg-blue-50 border-blue-100' : 'border-gray-50 hover:bg-gray-50'
-                }`}
+                } ${item.id === cursorId ? 'outline-2 -outline-offset-2 outline-blue-400' : ''}`}
               >
                 <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
                   <input
