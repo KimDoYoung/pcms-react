@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { ChevronDown, ChevronRight, ClipboardPaste, Download, File, Folder, FolderPlus, Globe, Grid2x2, Grid3X3, Link, List, Pencil, Search, Square, SquareCheck, Trash2, Upload, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardPaste, Download, File, Folder, FolderPlus, Globe, Grid2x2, Grid3X3, Keyboard, Link, List, Pencil, Search, Square, SquareCheck, Trash2, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/apiClient'
 import { copyTextToClipboard } from '@/lib/utils'
@@ -20,6 +20,8 @@ import ApNodeModals from '@/domain/apnode/components/ApNodeModals'
 import ApNodeFileArea from '@/domain/apnode/components/ApNodeFileArea'
 import ApNodePublicShareModal from '@/domain/apnode/components/ApNodePublicShareModal'
 import ApNodeQuickLook from '@/domain/apnode/components/ApNodeQuickLook'
+import ShortcutHelpDialog from '@/shared/components/ShortcutHelpDialog'
+import { APNODE_SHORTCUTS } from '@/domain/apnode/utils/apNodeShortcuts'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
 import { canView, getPublicFileUrl } from '@/domain/apnode/utils/apNodeUtils'
@@ -45,6 +47,9 @@ export default function ApNodePage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [focusId, setFocusId] = useState<string | null>(null)
   const [quickLookId, setQuickLookId] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  // 키보드 커서 (방향키 이동 기준 항목). 클릭/키보드 이동/미리보기 이동 시 갱신, 폴더 이동 시 초기화
+  const [cursorId, setCursorId] = useState<string | null>(null)
   // 전체 검색 결과에서 키보드(↑/↓/Enter)로 고르는 항목. 새 검색마다 첫 항목으로 되돌린다.
   const [activeIndex, setActiveIndex] = useState(0)
   const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery)
@@ -110,6 +115,7 @@ export default function ApNodePage() {
   const navigate = useCallback((id: string | null) => {
     setCurrentFolderId(id)
     setSelectedIds(new Set())
+    setCursorId(null)
     setCtxMenu((m) => ({ ...m, show: false }))
     setFilterText('')
     setSearchMode(false)
@@ -154,6 +160,7 @@ export default function ApNodePage() {
     }
     navigate(node.parentId ?? null)
     setSelectedIds(new Set([node.id]))
+    setCursorId(node.id)
     setFocusId(node.id)
   }
 
@@ -165,7 +172,24 @@ export default function ApNodePage() {
   const openQuickLook = useCallback((node: ApNode) => {
     setQuickLookId(node.id)
     setSelectedIds(new Set([node.id]))
+    setCursorId(node.id)
   }, [])
+
+  // ── 키보드 커서 ── (커서 이동 = 단일 선택)
+  const moveCursor = useCallback((id: string) => {
+    setCursorId(id)
+    setSelectedIds(new Set([id]))
+  }, [])
+
+  // 상위 폴더로 가면서, 방금 있던 폴더에 커서를 두어 다시 Enter 로 들어갈 수 있게 한다 (yazi 방식)
+  const parentFolderId = breadcrumb.length >= 2 ? breadcrumb[breadcrumb.length - 2].id : null
+  const goParent = useCallback(() => {
+    if (!currentFolderId) return
+    const from = currentFolderId
+    navigate(parentFolderId)
+    setCursorId(from)
+    setSelectedIds(new Set([from]))
+  }, [currentFolderId, parentFolderId, navigate])
 
   function closeQuickLook() {
     setQuickLookId(null)
@@ -198,7 +222,7 @@ export default function ApNodePage() {
     }
   }
 
-  // '/' 또는 Ctrl+K 로 검색창 포커스 (입력 중일 때는 '/' 무시)
+  // '/' 또는 Ctrl+K 로 검색창 포커스, '?' 로 단축키 도움말 (입력 중일 때는 '/', '?' 무시)
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // 탭 레이아웃은 비활성 탭도 display:none 으로 마운트해 두므로, 검색창이 보일 때만 반응한다.
@@ -209,6 +233,9 @@ export default function ApNodePage() {
         e.preventDefault()
         searchInputRef.current?.focus()
         searchInputRef.current?.select()
+      } else if (e.key === '?' && !typing) {
+        e.preventDefault()
+        setHelpOpen(true)
       } else if (e.key === '/' && !typing) {
         e.preventDefault()
         searchInputRef.current?.focus()
@@ -393,6 +420,7 @@ export default function ApNodePage() {
   // ── 아이템 이벤트 ──
   function handleItemClick(e: React.MouseEvent, id: string) {
     e.stopPropagation()
+    setCursorId(id)
     const isMulti = e.ctrlKey || e.metaKey || e.shiftKey
     setSelectedIds((prev) => {
       const next = new Set(isMulti ? prev : [])
@@ -597,7 +625,10 @@ export default function ApNodePage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="flex border border-gray-200 rounded-lg overflow-hidden ml-2">
+            <Button size="sm" variant="ghost" onClick={() => setHelpOpen(true)} title="키보드 단축키 (?)" className="ml-1 px-2">
+              <Keyboard className="w-4 h-4" />
+            </Button>
+            <div className="flex border border-gray-200 rounded-lg overflow-hidden ml-1">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`p-2 transition-colors ${viewMode === 'grid' ? 'bg-blue-50 text-blue-600' : 'text-gray-400 hover:bg-gray-50'}`}
@@ -730,7 +761,10 @@ export default function ApNodePage() {
               focusId={focusId}
               onFocusDone={clearFocus}
               onQuickLook={openQuickLook}
-              keyboardDisabled={!!quickLookNode}
+              keyboardDisabled={!!quickLookNode || helpOpen}
+              cursorId={cursorId}
+              onCursorChange={moveCursor}
+              onGoParent={goParent}
             />
           )}
         </div>
@@ -791,11 +825,19 @@ export default function ApNodePage() {
       <ApNodeQuickLook
         node={quickLookNode}
         items={displayItems}
-        onChange={(n) => { setQuickLookId(n.id); setSelectedIds(new Set([n.id])) }}
+        onChange={(n) => { setQuickLookId(n.id); moveCursor(n.id) }}
         onClose={closeQuickLook}
         onOpenAView={handleView}
         onDownload={handleDownload}
         onOpenFolder={(n) => { closeQuickLook(); navigate(n.nodeType === 'L' && n.linkTargetId ? n.linkTargetId : n.id) }}
+      />
+
+      <ShortcutHelpDialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="파일관리 키보드 단축키"
+        groups={APNODE_SHORTCUTS}
+        note="검색창 등 입력칸에 커서가 있을 때는 목록 단축키가 동작하지 않습니다. PDF 미리보기를 클릭한 뒤에는 창의 빈 곳을 한 번 클릭하세요."
       />
 
       <ApNodeModals
