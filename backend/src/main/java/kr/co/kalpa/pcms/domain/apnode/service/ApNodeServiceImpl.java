@@ -163,12 +163,14 @@ public class ApNodeServiceImpl implements ApNodeService {
             depth = parent.getDepth() + 1;
         }
 
+        // 디스크에 쓰기 전에 이름을 확정해야 DB insert 실패로 고아 파일이 남지 않는다
+        String originalName = resolveUniqueName(parentId, file.getOriginalFilename());
+
         LocalDate today = LocalDate.now();
         String datePath = String.format("%d/%02d/%02d", today.getYear(), today.getMonthValue(), today.getDayOfMonth());
         Path saveDir = Paths.get(apnodeBaseDir, datePath);
         Files.createDirectories(saveDir);
 
-        String originalName = file.getOriginalFilename();
         String ext = getExtension(originalName);
         String physicalName = UUID.randomUUID().toString().replace("-", "") + (ext.isEmpty() ? "" : ext);
         Path savePath = saveDir.resolve(physicalName);
@@ -564,6 +566,21 @@ public class ApNodeServiceImpl implements ApNodeService {
 
     private String signedUrl(String path) {
         return apnodeBaseUrl + path + "?" + urlSigner.signQuery(path);
+    }
+
+    /** 같은 부모 아래 이름이 겹치면 "이름 (1).ext", "이름 (2).ext" ... 처럼 비어 있는 이름을 찾는다. */
+    private String resolveUniqueName(String parentId, String name) {
+        if (apNodeMapper.selectByNameAndParent(name, parentId).isEmpty()) return name;
+
+        int dot = name.lastIndexOf('.');
+        boolean hasExt = dot > 0 && dot < name.length() - 1;
+        String base = hasExt ? name.substring(0, dot) : name;
+        String ext = hasExt ? name.substring(dot) : "";
+
+        for (int i = 1; ; i++) {
+            String candidate = base + " (" + i + ")" + ext;
+            if (apNodeMapper.selectByNameAndParent(candidate, parentId).isEmpty()) return candidate;
+        }
     }
 
     private String getExtension(String filename) {
