@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTabParams } from '@/shared/layout/useTabParams'
 import { useMessage } from '@/shared/hooks/useMessage'
@@ -8,7 +8,7 @@ import Toolbar from '@/shared/layout/Toolbar'
 import { Button } from '@/shared/components/ui/button'
 import StarRating from '@/shared/components/StarRating'
 import type { MovieReviewAdjacentDto, MovieReviewDto } from '@/domain/movie/types/movie'
-import { Pencil, Trash2, List, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Pencil, Trash2, List, ChevronLeft, ChevronRight, ArrowUp } from 'lucide-react'
 
 export default function MovieReviewViewPage() {
   const navigate = useNavigate()
@@ -18,6 +18,7 @@ export default function MovieReviewViewPage() {
   const [data, setData] = useState<MovieReviewDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [adjacent, setAdjacent] = useState<MovieReviewAdjacentDto | null>(null)
+  const topRef = useRef<HTMLDivElement>(null)
 
   const searchQuery = searchParams.toString()
 
@@ -71,44 +72,55 @@ export default function MovieReviewViewPage() {
     }
   }
 
+  function renderActions(withTop: boolean) {
+    return (
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="pill"
+          disabled={adjacent?.prevId == null}
+          onClick={() => goTo(adjacent?.prevId ?? null)}
+          title="이전 감상평"
+        >
+          <ChevronLeft className="w-4 h-4 mr-1" /> 이전
+        </Button>
+        <Button
+          variant="outline"
+          size="pill"
+          disabled={adjacent?.nextId == null}
+          onClick={() => goTo(adjacent?.nextId ?? null)}
+          title="다음 감상평"
+        >
+          다음 <ChevronRight className="w-4 h-4 ml-1" />
+        </Button>
+        <Button variant="action" size="pill" onClick={() => navigate(`/movie/review/${id}/edit`)}>
+          <Pencil className="w-4 h-4 mr-1" /> 수정
+        </Button>
+        <Button variant="delete" size="pill" onClick={handleDelete}>
+          <Trash2 className="w-4 h-4 mr-1" /> 삭제
+        </Button>
+        <Button variant="init" size="pill" onClick={() => navigate('/movie/review')}>
+          <List className="w-4 h-4 mr-1" /> 목록
+        </Button>
+        {withTop && (
+          <Button variant="outline" size="pill" onClick={() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} title="맨 위로">
+            <ArrowUp className="w-4 h-4 mr-1" /> 맨위로
+          </Button>
+        )}
+      </div>
+    )
+  }
+
   if (loading) return <div className="p-10 text-center">불러오는 중...</div>
   if (!data) return <div className="p-10 text-center text-red-500">데이터를 찾을 수 없습니다.</div>
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div ref={topRef} className="min-h-screen bg-gray-50">
       <Toolbar />
       <main className="container mx-auto px-4 py-6">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-2xl font-bold text-gray-800">🎬 영화 감상평 상세보기</h1>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="pill"
-              disabled={adjacent?.prevId == null}
-              onClick={() => goTo(adjacent?.prevId ?? null)}
-              title="이전 감상평"
-            >
-              <ChevronLeft className="w-4 h-4 mr-1" /> 이전
-            </Button>
-            <Button
-              variant="outline"
-              size="pill"
-              disabled={adjacent?.nextId == null}
-              onClick={() => goTo(adjacent?.nextId ?? null)}
-              title="다음 감상평"
-            >
-              다음 <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
-            <Button variant="action" size="pill" onClick={() => navigate(`/movie/review/${id}/edit`)}>
-              <Pencil className="w-4 h-4 mr-1" /> 수정
-            </Button>
-            <Button variant="delete" size="pill" onClick={handleDelete}>
-              <Trash2 className="w-4 h-4 mr-1" /> 삭제
-            </Button>
-            <Button variant="init" size="pill" onClick={() => navigate('/movie/review')}>
-              <List className="w-4 h-4 mr-1" /> 목록
-            </Button>
-          </div>
+          {renderActions(false)}
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -150,26 +162,9 @@ export default function MovieReviewViewPage() {
             </div>
           )}
         </div>
-        {/* 하단 이전/다음 버튼 */}
-        <div className="flex justify-between items-center mt-4">
-          <Button
-            variant="outline"
-            size="pill"
-            disabled={adjacent?.prevId == null}
-            onClick={() => goTo(adjacent?.prevId ?? null)}
-            title="이전 감상평"
-          >
-            <ChevronLeft className="w-4 h-4 mr-1" /> 이전
-          </Button>
-          <Button
-            variant="outline"
-            size="pill"
-            disabled={adjacent?.nextId == null}
-            onClick={() => goTo(adjacent?.nextId ?? null)}
-            title="다음 감상평"
-          >
-            다음 <ChevronRight className="w-4 h-4 ml-1" />
-          </Button>
+        {/* 하단 액션 버튼: 긴 감상평을 끝까지 읽은 뒤 위로 올라가지 않고 바로 이동/수정할 수 있도록 상단과 동일하게 제공 */}
+        <div className="flex justify-end mt-4">
+          {renderActions(true)}
         </div>
       </main>
     </div>

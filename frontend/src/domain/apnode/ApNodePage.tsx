@@ -65,6 +65,7 @@ export default function ApNodePage() {
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameNode, setRenameNode] = useState<ApNode | null>(null)
   const [renameName, setRenameName] = useState('')
+  const [renameExt, setRenameExt] = useState('')
   const [shareModalNode, setShareModalNode] = useState<ApNode | null>(null)
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [ctxMenu, setCtxMenu] = useState<CtxMenu>({ show: false, x: 0, y: 0, node: null })
@@ -262,8 +263,12 @@ export default function ApNodePage() {
 
   // ── 핸들러 ──
   function openRename(node: ApNode) {
+    // 파일은 확장자를 고정하고 이름 부분만 편집하게 해서 실수로 확장자가 사라지는 것을 막는다
+    const dot = node.nodeType === 'D' ? -1 : node.name.lastIndexOf('.')
+    const hasExt = dot > 0 && dot < node.name.length - 1
     setRenameNode(node)
-    setRenameName(node.name)
+    setRenameName(hasExt ? node.name.slice(0, dot) : node.name)
+    setRenameExt(hasExt ? node.name.slice(dot) : '')
     setRenameOpen(true)
   }
 
@@ -850,8 +855,14 @@ export default function ApNodePage() {
         renameOpen={renameOpen}
         renameNode={renameNode}
         renameName={renameName}
+        renameExt={renameExt}
         onRenameNameChange={setRenameName}
-        onRename={() => renameNode && renameMutation.mutate({ id: renameNode.id, name: renameName.trim() })}
+        onRename={() => {
+          if (!renameNode) return
+          const base = renameName.trim()
+          const name = renameExt && !base.toLowerCase().endsWith(renameExt.toLowerCase()) ? base + renameExt : base
+          renameMutation.mutate({ id: renameNode.id, name })
+        }}
         onRenameClose={() => setRenameOpen(false)}
         isRenaming={renameMutation.isPending}
       />
