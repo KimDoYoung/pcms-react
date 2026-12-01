@@ -38,6 +38,9 @@ export default function MovieReviewFormPage() {
   const [loading, setLoading] = useState(false)
   const [isReady, setIsReady] = useState(false)
   const [showCountryPanel, setShowCountryPanel] = useState(false)
+  // Ctrl+S로 신규 등록 후 계속 편집할 때, 이후 저장이 중복 등록이 아닌 수정이 되도록 생성된 id를 보관
+  const [savedId, setSavedId] = useState<number | null>(null)
+  const targetId = id ?? (savedId != null ? String(savedId) : undefined)
 
   const {
     register,
@@ -89,35 +92,40 @@ export default function MovieReviewFormPage() {
     }
   }, [id, reset, showMessage])
 
-  const onSubmit = useCallback(async (data: FormValues) => {
+  const save = useCallback(async (data: FormValues, stay: boolean) => {
     setLoading(true)
     try {
-      if (id) {
-        await apiClient.put(`/movie/review/${id}`, data)
+      if (targetId) {
+        await apiClient.put(`/movie/review/${targetId}`, data)
         showMessage('수정되었습니다.', 'success')
       } else {
-        await apiClient.post('/movie/review', data)
+        const res = await apiClient.post<{ id: number }>('/movie/review', data)
+        setSavedId(res.id)
         showMessage('등록되었습니다.', 'success')
       }
-      navigate('/movie/review')
+      if (stay) reset(data)
+      else navigate('/movie/review')
     } catch (e) {
       console.error('Save error', e)
       showMessage('저장 중 오류가 발생했습니다.', 'error')
     } finally {
       setLoading(false)
     }
-  }, [id, navigate, showMessage])
+  }, [targetId, navigate, reset, showMessage])
+
+  const onSubmit = useCallback((data: FormValues) => save(data, false), [save])
+  const onSubmitStay = useCallback((data: FormValues) => save(data, true), [save])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.ctrlKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        if (!loading && isDirty) handleSubmit(onSubmit)()
+        if (!loading && isDirty) handleSubmit(onSubmitStay)()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [loading, isDirty, handleSubmit, onSubmit])
+  }, [loading, isDirty, handleSubmit, onSubmitStay])
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
@@ -125,11 +133,11 @@ export default function MovieReviewFormPage() {
       <main className="container mx-auto px-4 py-6">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-            🎬 {id ? '영화 감상평 수정' : '영화 감상평 등록'}
+            🎬 {targetId ? '영화 감상평 수정' : '영화 감상평 등록'}
           </h1>
           <div className="flex gap-2">
             <Button variant="cancel" size="pill" onClick={() => navigate('/movie/review')}>취소</Button>
-            <Button variant="action" size="pill" onClick={handleSubmit(onSubmit)} disabled={loading || !isDirty}>
+            <Button variant="action" size="pill" onClick={handleSubmit(onSubmit)} disabled={loading || !isDirty} title="저장 후 목록으로 (Ctrl+S: 저장 후 계속 편집)">
               {loading ? '저장 중...' : '저장'}
             </Button>
             <Button variant="init" size="pill" onClick={() => navigate('/movie/review')}>목록</Button>

@@ -1,6 +1,7 @@
 package kr.co.kalpa.pcms.common.config;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -64,6 +65,19 @@ public class GlobalExceptionHandler {
         pd.setInstance(URI.create(request.getRequestURI()));
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+    }
+
+    // 유니크 제약 위반은 서버 오류가 아니라 요청 충돌이므로 500 대신 409 + 원인 메시지로 응답
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateKey(
+            DuplicateKeyException ex, HttpServletRequest request) {
+
+        log.warn("Duplicate key [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "이미 같은 이름(값)이 존재합니다.");
+        pd.setInstance(URI.create(request.getRequestURI()));
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
     }
 
     @ExceptionHandler(Exception.class)

@@ -4,6 +4,8 @@
  * props:
  *   - createFolderOpen/newFolderName/onNewFolderNameChange/onCreateFolder/onCreateFolderClose/isCreating: 폴더 생성 관련
  *   - renameOpen/renameNode/renameName/onRenameNameChange/onRename/onRenameClose/isRenaming: 이름 변경 관련
+ *   - renameExt?: 파일 확장자(예: '.jpg'). 지정 시 입력창 오른쪽에 고정 표시되며, renameName 은 확장자를 뺀 이름이다.
+ *                 최종 이름 조합(renameName + renameExt)은 onRename 쪽에서 처리한다.
  */
 import { X } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
@@ -21,6 +23,7 @@ interface ApNodeModalsProps {
   renameOpen: boolean
   renameNode: ApNode | null
   renameName: string
+  renameExt?: string
   onRenameNameChange: (name: string) => void
   onRename: () => void
   onRenameClose: () => void
@@ -37,6 +40,7 @@ export default function ApNodeModals({
   renameOpen,
   renameNode,
   renameName,
+  renameExt = '',
   onRenameNameChange,
   onRename,
   onRenameClose,
@@ -87,13 +91,15 @@ export default function ApNodeModals({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="px-6 py-5">
+            <div className="px-6 py-5 flex items-center gap-1">
               <Input
                 value={renameName}
                 autoFocus
+                onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => onRenameNameChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && renameName.trim()) onRename() }}
               />
+              {renameExt && <span className="text-sm text-gray-500 shrink-0">{renameExt}</span>}
             </div>
             <div className="flex justify-end gap-2 px-6 py-4 border-t border-gray-100">
               <Button variant="outline" size="sm" onClick={onRenameClose}>취소</Button>
