@@ -1,6 +1,7 @@
 /**
  * 목적: 비디오/오디오/유튜브/스티커를 삽입하기 위한 선택 모달. 마크다운 에디터(MdSplitEditor)와
- *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 열릴 때마다 '스티커' 탭이 기본 선택된다.
+ *       HTML 에디터(TipTapMenuBar) 양쪽에서 공용으로 쓴다. 열릴 때마다 '스티커' 탭이 기본 선택되고,
+ *       스티커 검색창에 포커스가 가서 바로 검색어를 입력할 수 있다.
  *       비디오/오디오는 이미 업로드된 목록에서 고르고(업로드는 '미디어관리' 메뉴에서), 유튜브 링크를 붙여넣을 수 있다.
  *       비디오/오디오 목록(/media)은 분류 배지와 설명을 함께 보여주며, 13개씩 불러와 '더보기...'로 이어 붙이고
  *       파일명/설명 검색('찾기')을 서버에서 처리한다.
@@ -20,7 +21,7 @@
  *   - onClose: () => void - 닫기 콜백
  *   - onSelect: (payload: MediaSelectPayload) => void - 선택 결과와 함께 호출 (모달은 호출부에서 닫아야 함)
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Video, Music, Youtube, AlertCircle, Sparkles, Search, Tags, Check, ChevronDown } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
@@ -76,6 +77,7 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   const [selected, setSelected] = useState<MediaItem | null>(null)
   const [selectedSticker, setSelectedSticker] = useState<StickerFile | null>(null)
   const [stickerSearch, setStickerSearch] = useState('')
+  const stickerSearchRef = useRef<HTMLInputElement>(null)
   const [selectedStickerTags, setSelectedStickerTags] = useState<string[]>([])
   const [tagPanelOpen, setTagPanelOpen] = useState(false)
   // 태그를 누를 때마다 조회하면 그리드가 계속 바뀌어 화면이 흔들리므로, 패널 안에서는 임시 선택만 하고 '확인' 시 반영한다.
@@ -179,7 +181,14 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
   return (
     <>
       <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
+      <DialogContent
+        className="sm:max-w-2xl max-h-[90vh] flex flex-col"
+        onOpenAutoFocus={(e) => {
+          // Radix 기본값은 첫 탭 버튼에 포커스 → 열자마자 스티커 검색어를 칠 수 있도록 검색창으로 옮긴다.
+          e.preventDefault()
+          stickerSearchRef.current?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Video className="w-4 h-4 text-indigo-500" />
@@ -217,6 +226,7 @@ export default function MediaSelectorModal({ open, onClose, onSelect }: Props) {
                   <div className="relative flex-1">
                     <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-gray-400" />
                     <Input
+                      ref={stickerSearchRef}
                       placeholder="스티커/태그 검색..."
                       value={stickerSearch}
                       onChange={(e) => setStickerSearch(e.target.value)}
