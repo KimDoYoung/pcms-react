@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-07",
+    "revisions": [
+      "도메인 변경: http://jskn.iptime.org → https://jskn.duckdns.org (Let's Encrypt HTTPS)",
+      "에디터 이미지·apnode·aview·gotenberg URL을 새 도메인 https 주소로 변경",
+      "일지·게시글·영화감상평·장비 본문의 옛 이미지 주소를 새 도메인으로 일괄 치환 (https 페이지에서 이미지 안 보이던 문제 수정)"
+    ]
+  },
+  {
     "version": "0.3.9",
     "date": "2026-12-05",
     "revisions": [

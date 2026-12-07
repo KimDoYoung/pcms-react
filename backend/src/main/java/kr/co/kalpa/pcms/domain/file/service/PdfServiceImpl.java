@@ -33,7 +33,7 @@ public class PdfServiceImpl implements PdfService {
             "png", "jpg", "jpeg", "webp", "gif", "bmp"
     );
 
-    @Value("${gotenberg.url:http://jskn.iptime.org/gotenberg}")
+    @Value("${gotenberg.url:https://jskn.duckdns.org/gotenberg}")
     private String gotenbergUrl;
 
     @Override

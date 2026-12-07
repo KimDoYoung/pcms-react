@@ -27,7 +27,7 @@ interface Props {
 }
 
 const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|svg)$/i
-const AVIEW_BASE = 'http://jskn.iptime.org/aview/view'
+const AVIEW_BASE = 'https://jskn.duckdns.org/aview/view'
 
 function withQuery(url: string, signedQuery?: string): string {
   return signedQuery ? `${url}?${signedQuery}` : url
@@ -39,7 +39,7 @@ function getDownloadUrl(att: AttachmentItem): string {
 
 function getAviewUrl(att: AttachmentItem): string {
   const { fileId, orgFileName } = att
-  const origin = import.meta.env.PROD ? window.location.origin : 'http://jskn.iptime.org'
+  const origin = import.meta.env.PROD ? window.location.origin : 'https://jskn.duckdns.org'
   const fileUrl = withQuery(`${origin}/pcms/files/${fileId}/download/${encodeURIComponent(orgFileName)}`, att.signedQuery)
   return `${AVIEW_BASE}?url=${encodeURIComponent(fileUrl)}&onm=${encodeURIComponent(orgFileName)}`
 }

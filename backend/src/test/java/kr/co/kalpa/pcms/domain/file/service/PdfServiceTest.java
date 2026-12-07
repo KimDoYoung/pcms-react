@@ -29,7 +29,7 @@ class PdfServiceTest {
     @DisplayName("Gotenberg 서버를 통한 실제 HTML to PDF 변환 테스트")
     void convertHtmlToPdf_success() {
         PdfServiceImpl pdfService = new PdfServiceImpl();
-        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "http://jskn.iptime.org/gotenberg");
+        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "https://jskn.duckdns.org/gotenberg");
 
         String html = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Test</title></head><body><h1>Hello PDF</h1></body></html>";
         byte[] pdf = pdfService.convertHtmlToPdf(html);
@@ -44,7 +44,7 @@ class PdfServiceTest {
     @DisplayName("Gotenberg LibreOffice를 통한 텍스트/문서 파일 PDF 변환 테스트")
     void convertFileToPdf_libreOffice_success() {
         PdfServiceImpl pdfService = new PdfServiceImpl();
-        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "http://jskn.iptime.org/gotenberg");
+        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "https://jskn.duckdns.org/gotenberg");
 
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -64,7 +64,7 @@ class PdfServiceTest {
     @DisplayName("Gotenberg Chromium을 통한 마크다운 파일 PDF 변환 테스트")
     void convertFileToPdf_markdown_success() {
         PdfServiceImpl pdfService = new PdfServiceImpl();
-        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "http://jskn.iptime.org/gotenberg");
+        ReflectionTestUtils.setField(pdfService, "gotenbergUrl", "https://jskn.duckdns.org/gotenberg");
 
         MockMultipartFile file = new MockMultipartFile(
                 "file",

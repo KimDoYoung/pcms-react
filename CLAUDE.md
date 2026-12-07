@@ -72,7 +72,7 @@ redis-cli -h jskn.iptime.org -p 6379 -a "kalpa987!"
 | 환경 | 프론트엔드 | API |
 |------|-----------|-----|
 | 개발 | `http://localhost:5173` (Vite dev server) | `http://localhost:8585/pcms` |
-| 배포 | `http://jskn.iptime.org/pcms` (Tomcat) | `/pcms` (same-origin) |
+| 배포 | `https://jskn.duckdns.org/pcms` (Tomcat) | `/pcms` (same-origin) |
 
 ### 배포 방식
 - `deploy.sh` 실행: 프론트 빌드 → `backend/src/main/resources/static/` 복사 → WAR 빌드 → Tomcat 전송

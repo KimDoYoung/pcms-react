@@ -53,5 +53,5 @@ EOF
 
 echo ""
 echo "=== 배포 완료 ==="
-echo "접속: http://jskn.iptime.org/pcms/"
-echo "API:  http://jskn.iptime.org/pcms/health"
+echo "접속: https://jskn.duckdns.org/pcms/"
+echo "API: https://jskn.duckdns.org/pcms/health"
