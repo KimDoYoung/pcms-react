@@ -25,6 +25,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/apiClient'
+import { isElementVisible } from '@/lib/utils'
 import type { AssetDto, AssetType } from '@/domain/asset/types/asset'
 import { Search } from 'lucide-react'
 
@@ -98,6 +99,7 @@ export default function AssetPickerPopup({ atype, position, onSelect, onClose, o
     }
 
     function onKeyDown(e: KeyboardEvent) {
+      if (!isElementVisible(containerRef.current)) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()

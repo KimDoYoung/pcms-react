@@ -17,6 +17,7 @@ import MdTextarea, { type MdTextareaHandle } from '@/shared/components/editor/Md
 import MdEditorToolbar from '@/shared/components/editor/MdEditorToolbar'
 import AssetPickerPopup from '@/shared/components/editor/AssetPickerPopup'
 import EmojiSearchModal from '@/shared/components/editor/EmojiSearchModal'
+import { isElementVisible } from '@/lib/utils'
 import MediaSelectorModal, { type MediaSelectPayload } from '@/shared/components/editor/MediaSelectorModal'
 import { renderMarkdown } from '@/lib/markdownRenderer'
 import { measureLineTops } from '@/lib/textareaLinePositions'
@@ -56,6 +57,7 @@ export default function MdSplitEditor({ value, onChange, onSave }: Props) {
   // Ctrl+1,2,3,4: asset picker 오픈 (textarea 커서 근처)
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (!isElementVisible(textareaDomRef.current)) return
       if (e.key === 'F9') {
         e.preventDefault()
         setPreviewOpen((prev) => !prev)

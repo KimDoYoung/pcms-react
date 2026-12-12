@@ -31,7 +31,7 @@ import EmojiSearchModal from '@/shared/components/editor/EmojiSearchModal'
 import MediaSelectorModal, { type MediaSelectPayload } from '@/shared/components/editor/MediaSelectorModal'
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS, getNextColor } from '@/shared/components/editor/editorColors'
 import { FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_DEFAULT, FONT_SIZE_STEP, EMOJI_FONT_SIZE } from '@/shared/components/editor/editorFontSize'
-import { formatDate } from '@/lib/utils'
+import { formatDate, isElementVisible } from '@/lib/utils'
 import { uploadEditorImage } from '@/shared/components/editor/editorImageUpload'
 import type { AssetType } from '@/domain/asset/types/asset'
 import {
@@ -158,6 +158,7 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
     if (!editor) return
 
     function onKeyDown(e: KeyboardEvent) {
+      if (!editor || !isElementVisible(editor.view.dom)) return
       if (e.key === 'F4') {
         e.preventDefault()
         insertToday()

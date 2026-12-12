@@ -80,7 +80,7 @@ export default function DiaryViewPage() {
               variant="outline"
               size="sm"
               className="flex-1 sm:flex-none"
-              onClick={() => navigate(`/diary/register?date=${displayDate}`)}
+              onClick={() => navigate(`/diary/register?date=${formatDate(diary.ymd, false)}`)}
             >
               <Pencil className="w-3.5 h-3.5 mr-1" /> 수정
             </Button>

@@ -213,3 +213,12 @@ export function formatRelativeTime(dateString: string | Date): string {
     return date.toLocaleDateString()
   }
 }
+
+/**
+ * 요소가 화면에 렌더링되어 있는지 여부.
+ * 탭 레이아웃은 비활성 탭을 display:none 으로 숨긴 채 마운트를 유지하므로,
+ * document/window 전역 단축키 핸들러는 이 함수로 자신이 활성 탭에 속하는지 확인해야 한다.
+ */
+export function isElementVisible(el: Element | null | undefined): boolean {
+  return !!el && el.getClientRects().length > 0
+}
