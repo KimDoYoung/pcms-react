@@ -30,6 +30,10 @@ import MSnoteEditPage from '@/domain/snote/mobile/MSnoteEditPage'
 import MJangbiListPage from '@/domain/jangbi/mobile/MJangbiListPage'
 import MJangbiRegisterPage from '@/domain/jangbi/mobile/MJangbiRegisterPage'
 import MJangbiViewPage from '@/domain/jangbi/mobile/MJangbiViewPage'
+import MMediaListPage from '@/domain/media/mobile/MMediaListPage'
+import MMovieReviewListPage from '@/domain/movie/mobile/MMovieReviewListPage'
+import MMovieReviewRegisterPage from '@/domain/movie/mobile/MMovieReviewRegisterPage'
+import MMovieReviewViewPage from '@/domain/movie/mobile/MMovieReviewViewPage'
 import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
 
 export interface MobileRoute {
@@ -62,6 +66,11 @@ export const MOBILE_ROUTES: MobileRoute[] = [
   { path: 'jangbi/write', title: '장비 등록', Component: MJangbiRegisterPage, desktopPath: '/jangbi/new' },
   { path: 'jangbi/:id', title: '장비', Component: MJangbiViewPage, desktopPath: '/jangbi' },
   { path: 'jangbi/:id/edit', title: '장비 수정', Component: MJangbiRegisterPage, desktopPath: '/jangbi' },
+  { path: 'media', title: '미디어관리', Component: MMediaListPage, desktopPath: '/videos' },
+  { path: 'movie-review', title: '영화감상평', Component: MMovieReviewListPage, desktopPath: '/movie/review' },
+  { path: 'movie-review/write', title: '영화감상평 등록', Component: MMovieReviewRegisterPage, desktopPath: '/movie/review/register' },
+  { path: 'movie-review/:id', title: '영화감상평', Component: MMovieReviewViewPage, desktopPath: '/movie/review' },
+  { path: 'movie-review/:id/edit', title: '영화감상평 수정', Component: MMovieReviewRegisterPage, desktopPath: '/movie/review' },
   { path: 'more', title: '더보기', Component: MobileMorePage, navTab: { label: '더보기', icon: Menu } },
 ]
 

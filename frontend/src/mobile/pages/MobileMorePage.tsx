@@ -3,7 +3,7 @@
  *
  * 목적: 모바일 하단 탭 '더보기' 화면(/m/more).
  *       - 프로필 사진 변경(사진을 누르면 시트가 열린다)
- *       - 하단 탭에 없는 모바일 화면(게시판, S-Note, 장비) 바로가기
+ *       - 하단 탭에 없는 모바일 화면(게시판, S-Note, 장비, 미디어관리, 영화감상평) 바로가기
  *       - 아직 모바일 화면이 없는 기능을 데스크톱 메뉴 그룹 그대로 보여주고, 누르면 데스크톱 화면으로 연다
  *       - 데스크톱 화면으로 전환, 로그아웃, 버전 정보
  * 사용법: mobileRouteConfig에 path 'more' 로 등록되어 있다.
@@ -11,7 +11,7 @@
  */
 import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Camera, ChevronRight, Image as ImageIcon, Lock, LogOut, MessageSquareText, Monitor, MonitorSmartphone, Settings, Trash2, User } from 'lucide-react'
+import { Camera, ChevronRight, Clapperboard, Film, Image as ImageIcon, Lock, LogOut, MessageSquareText, Monitor, MonitorSmartphone, Settings, Trash2, User } from 'lucide-react'
 import { useAuthStore } from '@/shared/store/authStore'
 import { getMenuGroups } from '@/shared/layout/routeConfig'
 import { logout } from '@/shared/store/logout'
@@ -97,6 +97,8 @@ export default function MobileMorePage() {
         <MenuRow label="게시판" icon={<MessageSquareText className="w-4 h-4 text-indigo-500" />} onClick={() => navigate('/m/board')} />
         <MenuRow label="S-Note" icon={<Lock className="w-4 h-4 text-rose-500" />} onClick={() => navigate('/m/snote')} />
         <MenuRow label="장비" icon={<MonitorSmartphone className="w-4 h-4 text-cyan-500" />} onClick={() => navigate('/m/jangbi')} />
+        <MenuRow label="미디어관리" icon={<Film className="w-4 h-4 text-violet-500" />} onClick={() => navigate('/m/media')} />
+        <MenuRow label="영화감상평" icon={<Clapperboard className="w-4 h-4 text-orange-500" />} onClick={() => navigate('/m/movie-review')} />
       </section>
 
       <p className="px-5 text-xs text-gray-400">아래 기능은 데스크톱 화면으로 열립니다.</p>

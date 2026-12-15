@@ -11,7 +11,6 @@ export const COUNTRIES: Country[] = [
   { name: '멕시코', emoji: '🇲🇽' },
   { name: '독일', emoji: '🇩🇪' },
   { name: '대만', emoji: '🇹🇼' },
-  {name: '홍콩', emoji: '🇭🇰' },
   { name: '체코', emoji: '🇨🇿' },
   { name: '헝가리', emoji: '🇭🇺' },
   { name: '이탈리아', emoji: '🇮🇹' },
