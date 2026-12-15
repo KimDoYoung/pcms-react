@@ -200,8 +200,8 @@ export default function MDiaryRegisterPage() {
       </div>
 
       {isLoading && <p className="py-10 text-center text-sm text-gray-400">불러오는 중...</p>}
-      {isError && <p className="py-10 text-center text-sm text-red-500">일지를 불러오지 못했습니다.</p>}
-      {!isLoading && !isError && <DiaryForm key={ymd} ymd={ymd} diary={diary ?? null} />}
+      {isError && diary === undefined && <p className="py-10 text-center text-sm text-red-500">일지를 불러오지 못했습니다.</p>}
+      {diary !== undefined && <DiaryForm key={ymd} ymd={ymd} diary={diary} />}
     </main>
   )
 }

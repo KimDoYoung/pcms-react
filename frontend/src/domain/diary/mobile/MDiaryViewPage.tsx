@@ -8,10 +8,12 @@
  */
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import AttachmentsView from '@/shared/components/AttachmentsView'
+import { useGoToList } from '@/mobile/useGoToList'
+import MobileViewActions from '@/mobile/components/MobileViewActions'
 import { useMessage } from '@/shared/hooks/useMessage'
 import { formatDate } from '@/lib/utils'
 import { useDeleteDiary, useDiary, useDiaryNeighbors } from '@/domain/diary/hooks/useDiaryQueries'
@@ -19,6 +21,7 @@ import { useDeleteDiary, useDiary, useDiaryNeighbors } from '@/domain/diary/hook
 export default function MDiaryViewPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const goToList = useGoToList('/m/diary')
   const { showMessage } = useMessage()
   const { data: diary, isLoading, isError } = useDiary(Number(id))
   const { prev, next } = useDiaryNeighbors(diary?.ymd)
@@ -39,7 +42,7 @@ export default function MDiaryViewPage() {
   }
 
   return (
-    <main className="px-4 py-4 space-y-4">
+    <main className="px-4 pt-4 space-y-4">
       <header>
         <p className="text-sm text-blue-500 font-medium">{formatDate(diary.ymd, true, false)}</p>
         <h2 className="text-xl font-bold text-gray-800 break-words">{diary.summary || '제목 없음'}</h2>
@@ -55,16 +58,7 @@ export default function MDiaryViewPage() {
 
       {diary.attachments?.length > 0 && <AttachmentsView attachments={diary.attachments} />}
 
-      <div className="flex gap-2">
-        <Button variant="outline" className="h-11 flex-1" onClick={() => navigate(`/m/diary/write?date=${diary.ymd}`)}>
-          <Pencil className="w-4 h-4 mr-1" /> 수정
-        </Button>
-        <Button variant="outline" className="h-11 text-red-500" onClick={() => setConfirmOpen(true)}>
-          <Trash2 className="w-4 h-4 mr-1" /> 삭제
-        </Button>
-      </div>
-
-      <nav className="flex gap-2 pb-4">
+      <nav className="flex gap-2">
         <Button variant="ghost" className="h-11 flex-1 justify-start min-w-0" disabled={!prev} onClick={() => prev && navigate(`/m/diary/${prev.id}`, { replace: true })}>
           <ChevronLeft className="w-4 h-4 shrink-0" />
           <span className="truncate">{prev ? formatDate(prev.ymd, false) : '이전 없음'}</span>
@@ -74,6 +68,8 @@ export default function MDiaryViewPage() {
           <ChevronRight className="w-4 h-4 shrink-0" />
         </Button>
       </nav>
+
+      <MobileViewActions onList={goToList} onEdit={() => navigate(`/m/diary/write?date=${diary.ymd}`)} onDelete={() => setConfirmOpen(true)} />
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl">

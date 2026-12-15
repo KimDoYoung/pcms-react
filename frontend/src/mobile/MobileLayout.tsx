@@ -9,16 +9,41 @@
  * 사용법: App.tsx 라우터에서 { path: '/m', element: <MobileLayout />, children: [...] }
  * props: 없음
  */
-import { useEffect } from 'react'
-import { Navigate, Outlet } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { useAuthStore } from '@/shared/store/authStore'
 import { useMessageStore } from '@/shared/store/messageStore'
 import { setViewMode } from '@/mobile/viewMode'
+import { useTrackHistory } from '@/mobile/useGoToList'
 import MobileHeader from '@/mobile/MobileHeader'
 import MobileBottomNav from '@/mobile/MobileBottomNav'
 
+/**
+ * 스크롤 영역이 화면 사이에 공유되므로, 새 화면은 맨 위에서 시작하고 뒤로 오면 보던 위치로 되돌린다.
+ * 같은 경로에서 검색 파라미터만 바뀔 때(달력 날짜 선택 등)는 건드리지 않는다.
+ */
+function useScrollRestore() {
+  const { key, pathname } = useLocation()
+  const navigationType = useNavigationType()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const positions = useRef(new Map<string, number>())
+  const prevPathname = useRef(pathname)
+
+  useLayoutEffect(() => {
+    if (prevPathname.current === pathname) return
+    prevPathname.current = pathname
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = navigationType === 'POP' ? positions.current.get(key) ?? 0 : 0
+    }
+  }, [key, pathname, navigationType])
+
+  return { scrollRef, onScroll: () => { positions.current.set(key, scrollRef.current?.scrollTop ?? 0) } }
+}
+
 export default function MobileLayout() {
   const accessToken = useAuthStore((s) => s.accessToken)
+  const { scrollRef, onScroll } = useScrollRestore()
+  useTrackHistory()
 
   useEffect(() => {
     setViewMode('mobile')
@@ -32,7 +57,7 @@ export default function MobileLayout() {
   return (
     <div className="flex flex-col h-dvh bg-gray-50">
       <MobileHeader />
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
         <Outlet />
       </div>
       <MobileBottomNav />

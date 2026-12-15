@@ -55,6 +55,7 @@ export function useDiary(id: number) {
   })
 }
 
+/** 쓰기/수정 화면용. 다른 기기에서 고친 일지를 오래된 캐시로 덮어쓰지 않도록, 열 때마다 새로 받고 쓰는 동안에는 다시 받지 않는다. */
 export function useDiaryByYmd(ymd: string) {
   return useQuery({
     queryKey: diaryKeys.byYmd(ymd),
@@ -64,6 +65,8 @@ export function useDiaryByYmd(ymd: string) {
       return res && typeof res === 'object' ? res : null
     },
     enabled: /^\d{8}$/.test(ymd),
+    gcTime: 0,
+    staleTime: Infinity,
   })
 }
 

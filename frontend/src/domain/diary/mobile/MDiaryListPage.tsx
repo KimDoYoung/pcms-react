@@ -7,13 +7,11 @@
  * 사용법: mobileRouteConfig에 'diary' 로 등록되어 있다.
  * props: 없음
  */
-import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Paperclip, PenLine, Search } from 'lucide-react'
-import { Input } from '@/shared/components/ui/input'
-import { Button } from '@/shared/components/ui/button'
+import { Paperclip, PenLine } from 'lucide-react'
 import LoadMoreButton from '@/shared/components/LoadMoreButton'
 import Fab from '@/mobile/components/Fab'
+import MobileSearchBar from '@/mobile/components/MobileSearchBar'
 import { formatDate } from '@/lib/utils'
 import { diaryPlainText, useDiaryInfiniteList } from '@/domain/diary/hooks/useDiaryQueries'
 
@@ -21,38 +19,19 @@ export default function MDiaryListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const keyword = searchParams.get('q') ?? ''
-  const [input, setInput] = useState(keyword)
   const { data, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } = useDiaryInfiniteList(keyword)
 
   const items = data?.pages.flatMap((p) => p.dtoList) ?? []
   const total = data?.pages[0]?.total ?? 0
 
-  function search() {
-    const q = input.trim()
-    setSearchParams(q ? { q } : {}, { replace: true })
-  }
-
-  function reset() {
-    setInput('')
-    setSearchParams({}, { replace: true })
-  }
-
   return (
     <main className="px-4 py-3 pb-24 space-y-3">
-      <form onSubmit={(e) => { e.preventDefault(); search() }} className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-3.5 text-gray-400" />
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="제목, 내용 검색"
-            enterKeyHint="search"
-            className="h-11 pl-9 text-base bg-white"
-          />
-        </div>
-        <Button type="submit" className="h-11">찾기</Button>
-        <Button type="button" variant="outline" className="h-11" onClick={reset}>초기화</Button>
-      </form>
+      <MobileSearchBar
+        key={keyword}
+        keyword={keyword}
+        placeholder="제목, 내용 검색"
+        onSearch={(q) => setSearchParams(q ? { q } : {}, { replace: true })}
+      />
 
       {isLoading && <p className="py-10 text-center text-sm text-gray-400">불러오는 중...</p>}
       {isError && <p className="py-10 text-center text-sm text-red-500">일지를 불러오지 못했습니다.</p>}
