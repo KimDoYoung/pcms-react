@@ -7,7 +7,7 @@ import TextItemInput from './TextItemInput'
 import { getDistanceToSegment, getTextBounds, drawArrow, drawOrthogonalArrow, drawSelectionHandles, createRoundedRectPath } from './canvasDrawHelpers'
 import { loadImageFromFile } from './fileHelpers'
 import { copyTextToClipboard } from '@/lib/utils'
-import { getItemEdgeBounds, shiftItemX, shiftItemY, offsetItemForCrop, isItemWithinCropBounds } from './itemGeometry'
+import { getItemEdgeBounds, shiftItemX, shiftItemY, offsetItemForCrop, isItemWithinCropBounds, getItemsContentBounds } from './itemGeometry'
 import { addHighlighterPoint, buildHighlighterItem, drawHighlighter, drawHighlighterPath, hitTestHighlighter } from './highlighter'
 
 // wYYMMDD 형태의 기본 타이틀을 생성하는 헬퍼 함수
@@ -2660,6 +2660,73 @@ const ActionImageEditor: React.FC = () => {
     setActiveTool('pointer')
   }
 
+  // 여백 없애기: 모든 객체를 감싸는 영역 + TRIM_PADDING만 남기고 바탕(배경 이미지 + 확장 여백)을 잘라낸다.
+  const TRIM_PADDING = 10
+  const handleTrimMargin = () => {
+    const canvas = canvasRef.current
+    if (!canvas || !bgImage) return
+    const bounds = getItemsContentBounds(items, { circleNumberFontSize, textFontSize }, canvas.getContext('2d'))
+    if (!bounds) {
+      showMessage('여백을 계산할 객체가 없습니다.')
+      return
+    }
+
+    // 캡션 영역은 잘라낼 대상이 아니므로 캡션 위까지만 바탕으로 본다.
+    const contentW = bgImage.width + canvasExpandLeft + canvasExpandRight
+    const contentH = bgImage.height + canvasExpandTop + canvasExpandBottom
+    const x0 = Math.max(0, Math.floor(bounds.minX - TRIM_PADDING))
+    const y0 = Math.max(0, Math.floor(bounds.minY - TRIM_PADDING))
+    const x1 = Math.min(contentW, Math.ceil(bounds.maxX + TRIM_PADDING))
+    const y1 = Math.min(contentH, Math.ceil(bounds.maxY + TRIM_PADDING))
+    const w = x1 - x0
+    const h = y1 - y0
+    if (w <= 0 || h <= 0) {
+      showMessage('객체가 바탕 영역 밖에 있어 여백을 없앨 수 없습니다.')
+      return
+    }
+    if (x0 === 0 && y0 === 0 && w === contentW && h === contentH) {
+      showMessage('더 줄일 여백이 없습니다.')
+      return
+    }
+
+    // 확장 여백(흰색)까지 포함한 바탕을 하나의 이미지로 합쳐서 잘라내고, 확장값은 0으로 되돌린다.
+    const tempCanvas = document.createElement('canvas')
+    tempCanvas.width = w
+    tempCanvas.height = h
+    const tempCtx = tempCanvas.getContext('2d')
+    if (!tempCtx) return
+    tempCtx.fillStyle = '#ffffff'
+    tempCtx.fillRect(0, 0, w, h)
+    tempCtx.drawImage(bgImage, canvasExpandLeft - x0, canvasExpandTop - y0)
+
+    const trimmedDataUrl = tempCanvas.toDataURL('image/png')
+    const trimmedImg = new Image()
+    trimmedImg.onload = () => {
+      setUndoStack((prev) => [...prev, {
+        items,
+        bgImageSrc,
+        canvasExpandBottom,
+        canvasExpandRight,
+        canvasExpandTop,
+        canvasExpandLeft,
+        imageScale,
+      }])
+      setRedoStack([])
+      setItems(items.map((item) => offsetItemForCrop(item, x0, y0)))
+      setCanvasExpandLeft(0)
+      setCanvasExpandRight(0)
+      setCanvasExpandTop(0)
+      setCanvasExpandBottom(0)
+      setBgImage(trimmedImg)
+      setBgImageSrc(trimmedDataUrl)
+      setBaseBgImage(trimmedImg)
+      setBaseBgImageSrc(trimmedDataUrl)
+      setImageScale(1.0)
+      setSelectedItemId(null)
+    }
+    trimmedImg.src = trimmedDataUrl
+  }
+
   // 텍스트 완료 처리
   const handleTextSubmit = () => {
     if (!textInputValue.trim()) {
@@ -3770,6 +3837,19 @@ const ActionImageEditor: React.FC = () => {
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* 여백 없애기: 객체들의 외곽 + 10px만 남기고 바탕을 줄인다 */}
+              <div className="flex items-center bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-lg p-1 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={handleTrimMargin}
+                  disabled={items.length === 0}
+                  className="px-2 py-1 text-[11px] font-bold rounded-md text-gray-650 dark:text-slate-350 hover:bg-gray-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  title={items.length === 0 ? '객체를 먼저 그려주세요' : `객체들을 감싸는 영역 + ${TRIM_PADDING}px만 남기고 바탕 여백을 잘라냅니다`}
+                >
+                  여백 없애기
+                </button>
               </div>
 
               {/* 보기 배율 컨트롤 */}

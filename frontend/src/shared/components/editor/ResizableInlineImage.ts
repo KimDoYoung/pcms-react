@@ -13,7 +13,7 @@
  *   - wrap: 텍스트 감싸기 모드 ('none' | 'left' | 'right', 기본 'none')
  *
  * 특징:
- *   - NodeView 루트를 <span>으로 렌더링하며, wrap 속성에 따라 float: left / float: right / inline-block 적용
+ *   - NodeView 루트를 contentEditable=false인 <span>으로 렌더링하며(삽입 직후 바로 타이핑 가능), wrap 속성에 따라 float: left / float: right / inline-block 적용
  *   - 이미지 클릭 시 선택 상태(isSelected)가 유지되어 상단 플로팅 툴바가 마우스 이동 시 사라지지 않음
  *   - 스마트 클램핑(Smart Clamping): 이미지가 에디터 좌/우측 가장자리에 있어도 툴바가 에디터 밖으로 잘리지 않고 안쪽으로 자동 보정
  *   - 상단 공간 부족 시 이미지 아래로 자동 반전(Flip)
@@ -69,6 +69,8 @@ const ResizableInlineImage = Image.extend({
       let currentNode = node
       const wrapMode = currentNode.attrs.wrap || 'none'
       const wrapper = document.createElement('span')
+      // 편집 가능 상태로 두면 삽입 직후 커서가 래퍼 span 안으로 들어가, 이어서 친 글자가 (contentDOM 없는) 노드뷰 내부에 쓰였다가 버려진다.
+      wrapper.contentEditable = 'false'
 
       const applyWrapperStyles = (currentWrap: string) => {
         let baseStyle = 'display: inline-block; position: relative; vertical-align: bottom; line-height: 0; cursor: default;'

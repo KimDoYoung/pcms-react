@@ -542,7 +542,13 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
                 alt: payload.label,
                 wrap: payload.wrap || 'none',
               },
-            }).run()
+            })
+              // 문단 끝의 인라인 이미지 뒤에는 텍스트 노드가 없어 일부 브라우저/IME에서 첫 글자가 입력되지 않으므로 공백을 하나 둔다.
+              .command(({ tr }) => {
+                if (!tr.selection.$from.nodeAfter) tr.insertText(' ')
+                return true
+              })
+              .run()
           } else {
             editor.chain().focus().insertContent({
               type: 'mediaEmbed',

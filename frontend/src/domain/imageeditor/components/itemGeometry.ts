@@ -1,5 +1,6 @@
 import type { CanvasItem } from './image_editor_types'
 import { getCalloutTailPoint } from './calloutStamp'
+import { getTextBounds } from './canvasDrawHelpers'
 
 export interface ItemGeometryDefaults {
   circleNumberFontSize: number
@@ -123,4 +124,41 @@ export function isItemWithinCropBounds(item: CanvasItem, cW: number, cH: number)
     return item.x >= -radius && item.x <= cW + radius && item.y >= -radius && item.y <= cH + radius
   }
   return true
+}
+
+// '여백 없애기'용: 모든 아이템을 감싸는 최소 사각형(캔버스 좌표).
+// getItemEdgeBounds는 텍스트 폭을 +100으로 근사하고 위/왼쪽으로 뻗은 화살표의 시작점을 놓치므로,
+// 잘라낼 때 객체가 잘리지 않도록 텍스트는 실제 측정값, 선형 도형은 양 끝점의 min/max를 쓴다.
+export function getItemsContentBounds(
+  items: CanvasItem[],
+  defaults: ItemGeometryDefaults,
+  ctx: CanvasRenderingContext2D | null
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  if (items.length === 0) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const include = (l: number, t: number, r: number, b: number) => {
+    minX = Math.min(minX, l, r)
+    minY = Math.min(minY, t, b)
+    maxX = Math.max(maxX, l, r)
+    maxY = Math.max(maxY, t, b)
+  }
+
+  for (const item of items) {
+    if (item.type === 'text') {
+      const fSize = item.style.fontSize || defaults.textFontSize
+      const { width, height } = getTextBounds(ctx, item.text || '', fSize, item.style.fontStyle || 'normal')
+      include(item.x - 6, item.y - 4, item.x + width + 6, item.y + height + 6)
+    } else if (item.type === 'arrow' || item.type === 'orthogonal-arrow' || item.type === 'bracket-arrow') {
+      include(item.x, item.y, item.x + (item.width || 0), item.y + (item.height || 0))
+      if (item.style.midX !== undefined) include(item.style.midX, item.y, item.style.midX, item.y)
+      if (item.style.midY !== undefined) include(item.x, item.style.midY, item.x, item.style.midY)
+    } else {
+      const e = getItemEdgeBounds(item, defaults)
+      include(e.left, e.top, e.right, e.bottom)
+    }
+  }
+  return { minX, minY, maxX, maxY }
 }
