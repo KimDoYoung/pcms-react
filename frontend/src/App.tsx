@@ -1,8 +1,11 @@
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import LoginPage from './user/LoginPage'
 import MessageBox from './shared/components/MessageBox'
 import { SimpleTabLayout } from './shared/layout/SimpleTabLayout'
 import PostPublicViewPage from './domain/board/PostPublicViewPage'
+import MobileLayout from './mobile/MobileLayout'
+import MobileRouteElement from './mobile/MobileRouteElement'
+import { MOBILE_ROUTES } from './mobile/mobileRouteConfig'
 
 function App() {
   // 프로덕션(WAR 배포)에서는 /pcms/ 아래에서 동작하므로 basename 지정
@@ -28,6 +31,20 @@ function App() {
     {
       path: '/posts/text/:id',
       element: <PostPublicViewPage />,
+    },
+    // 모바일 화면. 데스크톱 탭 워크벤치(SimpleTabLayout)와 완전히 분리된 셸을 쓴다.
+    {
+      path: '/m',
+      element: <MobileLayout />,
+      children: [
+        ...MOBILE_ROUTES.map((route) =>
+          route.path === ''
+            ? { index: true, element: <MobileRouteElement route={route} /> }
+            : { path: route.path, element: <MobileRouteElement route={route} /> },
+        ),
+        // 없는 모바일 경로가 데스크톱 레이아웃(/*)으로 넘어가지 않도록 모바일 홈으로 돌려보낸다.
+        { path: '*', element: <Navigate to="/m" replace /> },
+      ],
     },
     {
       path: '/*',

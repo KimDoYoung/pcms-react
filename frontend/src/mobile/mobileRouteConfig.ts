@@ -1,0 +1,43 @@
+/**
+ * 목적: 모바일 화면(/m/*)의 라우트 정의. 데스크톱 routeConfig.ts와 같은 역할을 한다.
+ *       App.tsx가 이 목록으로 /m 하위 라우트를 만들고, MobileHeader/MobileBottomNav가 제목과 하단 탭을 여기서 읽는다.
+ * 사용법: 모바일 페이지를 추가할 때 MOBILE_ROUTES에 한 줄 추가한다.
+ *   { path: 'files', title: '파일', Component: MApNodePage, desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } }
+ * 필드:
+ *   - path: /m 기준 상대 경로. '' 이면 /m 자체(index)
+ *   - title: 상단 헤더에 보이는 제목
+ *   - Component: 화면 컴포넌트. 없으면 "준비 중" 화면(MobilePlaceholder)을 보여준다
+ *   - desktopPath: 같은 기능의 데스크톱 경로. "데스크톱 화면으로 보기"에 쓴다
+ *   - navTab: 하단 탭에 노출할 때만 지정. 하단 탭 화면은 헤더에 뒤로가기 버튼이 없다
+ */
+import type { ComponentType } from 'react'
+import { matchPath } from 'react-router-dom'
+import { CalendarDays, FolderOpen, House, Menu, NotebookPen, type LucideIcon } from 'lucide-react'
+import MobileHomePage from '@/mobile/pages/MobileHomePage'
+import MobileMorePage from '@/mobile/pages/MobileMorePage'
+import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
+
+export interface MobileRoute {
+  path: string
+  title: string
+  Component?: ComponentType
+  desktopPath?: string
+  navTab?: { label: string; icon: LucideIcon }
+}
+
+export const MOBILE_ROUTES: MobileRoute[] = [
+  { path: '', title: 'PCMS', Component: MobileHomePage, desktopPath: '/', navTab: { label: '홈', icon: House } },
+  { path: 'files', title: '파일관리', desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } },
+  { path: 'diary', title: '일지', desktopPath: '/diary', navTab: { label: '일지', icon: NotebookPen } },
+  { path: 'calendar', title: '달력', desktopPath: '/calendar', navTab: { label: '달력', icon: CalendarDays } },
+  { path: 'more', title: '더보기', Component: MobileMorePage, navTab: { label: '더보기', icon: Menu } },
+]
+
+export function toMobileUrl(path: string): string {
+  return path ? `${MOBILE_BASE_PATH}/${path}` : MOBILE_BASE_PATH
+}
+
+/** 현재 pathname에 맞는 모바일 라우트를 찾는다. 헤더 제목, 뒤로가기 표시 여부 판단에 쓴다. */
+export function findMobileRoute(pathname: string): MobileRoute | undefined {
+  return MOBILE_ROUTES.find((r) => matchPath(toMobileUrl(r.path), pathname))
+}
