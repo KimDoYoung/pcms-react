@@ -16,7 +16,7 @@ import { getLastUploadFolderId, mApNodePath } from '@/domain/apnode/mobile/mApNo
 // '사진 올리기'는 마지막으로 사진을 올린 폴더를 연다. 화면에 들어올 때마다 다시 읽도록 함수로 둔다.
 const QUICK_ACTIONS: { label: string; to: () => string; icon: LucideIcon; color: string }[] = [
   { label: '사진 올리기', to: () => mApNodePath(getLastUploadFolderId()), icon: FolderOpen, color: 'bg-blue-50 text-blue-600' },
-  { label: '일지 쓰기', to: () => `${MOBILE_BASE_PATH}/diary`, icon: NotebookPen, color: 'bg-emerald-50 text-emerald-600' },
+  { label: '일지 쓰기', to: () => `${MOBILE_BASE_PATH}/diary/write`, icon: NotebookPen, color: 'bg-emerald-50 text-emerald-600' },
   { label: '달력', to: () => `${MOBILE_BASE_PATH}/calendar`, icon: CalendarDays, color: 'bg-amber-50 text-amber-600' },
 ]
 
