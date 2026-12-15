@@ -12,6 +12,7 @@ import Fab from '@/mobile/components/Fab'
 import MobileSearchBar from '@/mobile/components/MobileSearchBar'
 import { formatDate } from '@/lib/utils'
 import { useBoardPosts, useBoards } from '@/domain/board/hooks/useBoardQueries'
+import { MobileList, MobileListItem } from '@/mobile/components/MobileList'
 
 export default function MPostListPage() {
   const navigate = useNavigate()
@@ -41,10 +42,10 @@ export default function MPostListPage() {
 
       {items.length > 0 && (
         <>
-          <ul className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+          <MobileList>
             {items.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => navigate(`/m/board/${boardId}/${p.id}`)} className="w-full px-4 py-3 text-left active:bg-gray-50">
+              <MobileListItem key={p.id}>
+                <button type="button" onClick={() => navigate(`/m/board/${boardId}/${p.id}`)} className="w-full px-4 py-3 text-left">
                   <span className="block text-[15px] font-medium text-gray-800 line-clamp-2 break-words">{p.title}</span>
                   <span className="mt-1 flex items-center gap-2 text-xs text-gray-400">
                     {formatDate(p.baseYmd, false)}
@@ -52,9 +53,9 @@ export default function MPostListPage() {
                     {p.attachmentCount > 0 && <span className="flex items-center gap-0.5"><Paperclip className="w-3 h-3" />{p.attachmentCount}</span>}
                   </span>
                 </button>
-              </li>
+              </MobileListItem>
             ))}
-          </ul>
+          </MobileList>
           <LoadMoreButton loaded={items.length} total={data?.pages[0]?.total ?? 0} hasMore={!!hasNextPage} loading={isFetchingNextPage} onClick={() => fetchNextPage()} />
         </>
       )}

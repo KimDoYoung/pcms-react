@@ -31,6 +31,7 @@ import { isOverUploadLimit, MAX_UPLOAD_BYTES, normalizeUploadFileName } from '@/
 import { useMessage } from '@/shared/hooks/useMessage'
 import { cn, formatDate, formatFileSize } from '@/lib/utils'
 import type { ApNode } from '@/domain/apnode/types/apnode'
+import { MobileList, MobileListItem } from '@/mobile/components/MobileList'
 
 type NameTarget = { mode: 'create' } | { mode: 'rename'; node: ApNode }
 
@@ -213,10 +214,10 @@ export default function MApNodePage() {
           ))}
         </ul>
       ) : (
-        <ul className="divide-y divide-gray-100 bg-white">
+        <MobileList flush>
           {items.map((node) => (
-            <li key={node.id} className="flex items-center">
-              <button type="button" onClick={() => handleItemClick(node)} className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-2 text-left active:bg-gray-50">
+            <MobileListItem key={node.id} className="flex items-center">
+              <button type="button" onClick={() => handleItemClick(node)} className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-2 text-left">
                 <Thumb node={node} className="w-12 h-12 shrink-0 rounded-lg" />
                 <span className="min-w-0">
                   <span className="block text-sm text-gray-800 truncate">{node.name}</span>
@@ -226,12 +227,12 @@ export default function MApNodePage() {
                   </span>
                 </span>
               </button>
-              <button type="button" onClick={() => setActionNode(node)} className="w-12 h-12 flex items-center justify-center text-gray-400 active:bg-gray-100" aria-label={`${node.name} 더보기`}>
+              <button type="button" onClick={() => setActionNode(node)} className="w-12 h-12 flex items-center justify-center text-gray-400" aria-label={`${node.name} 더보기`}>
                 <MoreVertical className="w-5 h-5" />
               </button>
-            </li>
+            </MobileListItem>
           ))}
-        </ul>
+        </MobileList>
       )}
 
       <Fab label="올리기" onClick={() => setAddSheetOpen(true)}>
