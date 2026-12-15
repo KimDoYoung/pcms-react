@@ -6,7 +6,7 @@
  * props: 없음
  */
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, FolderOpen, Lock, MessageSquareText, MonitorSmartphone, NotebookPen, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Clapperboard, Film, FolderOpen, Lock, MessageSquareText, MonitorSmartphone, NotebookPen, type LucideIcon } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { useAuthStore } from '@/shared/store/authStore'
 import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
@@ -22,6 +22,8 @@ const QUICK_ACTIONS: { label: string; to: () => string; icon: LucideIcon; color:
   { label: '게시판', to: () => `${MOBILE_BASE_PATH}/board`, icon: MessageSquareText, color: 'bg-indigo-50 text-indigo-600' },
   { label: 'S-Note', to: () => `${MOBILE_BASE_PATH}/snote`, icon: Lock, color: 'bg-rose-50 text-rose-600' },
   { label: '장비', to: () => `${MOBILE_BASE_PATH}/jangbi`, icon: MonitorSmartphone, color: 'bg-cyan-50 text-cyan-600' },
+  { label: '미디어관리', to: () => `${MOBILE_BASE_PATH}/media`, icon: Film, color: 'bg-violet-50 text-violet-600' },
+  { label: '영화감상평', to: () => `${MOBILE_BASE_PATH}/movie-review`, icon: Clapperboard, color: 'bg-orange-50 text-orange-600' },
 ]
 
 export default function MobileHomePage() {

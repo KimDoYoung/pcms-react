@@ -18,7 +18,7 @@ import { AllCommunityModule, ModuleRegistry, type ColDef, type ICellRendererPara
 import { Upload, Trash2, Copy, Video, Music, Pencil, Play, Download, RotateCcw, Search } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import { formatDate, formatFileSize, copyTextToClipboard } from '@/lib/utils'
-import { type MediaItem, type MediaType, mediaDownloadUrl, mediaLabel } from '@/lib/mediaFile'
+import { MAX_MEDIA_SIZE, MEDIA_TYPE_META, type MediaItem, type MediaType, mediaDownloadUrl, mediaErrorText, mediaLabel } from '@/lib/mediaFile'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Label } from '@/shared/components/ui/label'
@@ -43,22 +43,11 @@ import {
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
-const MAX_UPLOAD_SIZE = 300 * 1024 * 1024 // 백엔드 spring.servlet.multipart.max-file-size와 동일
 const ALL_CATEGORY = '__ALL__' // Radix Select는 빈 문자열 value를 허용하지 않는다
-
-const TYPE_META: Record<MediaType, { label: string; accept: string }> = {
-  VIDEO: { label: '비디오', accept: '.mp4,.webm,.ogg' },
-  AUDIO: { label: '오디오', accept: '.mp3,.wav,.m4a,.ogg' },
-}
 
 function getExt(filename: string): string {
   const idx = filename.lastIndexOf('.')
   return idx > 0 ? filename.slice(idx) : ''
-}
-
-function errorText(e: unknown, fallback: string): string {
-  const data = (e as { response?: { data?: unknown } })?.response?.data
-  return typeof data === 'string' && data ? data : fallback
 }
 
 interface MetaForm {
@@ -88,7 +77,7 @@ export default function MediaManagePanel() {
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
 
-  const typeLabel = TYPE_META[mediaType].label
+  const typeLabel = MEDIA_TYPE_META[mediaType].label
 
   const { items, total, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useMediaPages({
     mediaType,
@@ -128,8 +117,8 @@ export default function MediaManagePanel() {
   }
 
   function pickFile(file: File) {
-    if (file.size > MAX_UPLOAD_SIZE) {
-      showMessage(`파일 크기가 너무 큽니다. (${formatFileSize(file.size)} / 최대 ${formatFileSize(MAX_UPLOAD_SIZE)})`, 'error')
+    if (file.size > MAX_MEDIA_SIZE) {
+      showMessage(`파일 크기가 너무 큽니다. (${formatFileSize(file.size)} / 최대 ${formatFileSize(MAX_MEDIA_SIZE)})`, 'error')
       return
     }
     setUploadFile(file)
@@ -149,7 +138,7 @@ export default function MediaManagePanel() {
       showMessage('업로드되었습니다.', 'success')
       setUploadOpen(false)
     } catch (e) {
-      showMessage(errorText(e, '업로드 중 오류가 발생했습니다. (mp4/webm/ogg 또는 mp3/wav/m4a 파일만 가능)'), 'error')
+      showMessage(mediaErrorText(e, '업로드 중 오류가 발생했습니다. (mp4/webm/ogg 또는 mp3/wav/m4a 파일만 가능)'), 'error')
     } finally {
       setUploading(false)
     }
@@ -186,7 +175,7 @@ export default function MediaManagePanel() {
       showMessage('수정되었습니다.', 'success')
       setEditItem(null)
     } catch (e) {
-      showMessage(errorText(e, '수정 중 오류가 발생했습니다.'), 'error')
+      showMessage(mediaErrorText(e, '수정 중 오류가 발생했습니다.'), 'error')
     }
   }
 
@@ -385,7 +374,7 @@ export default function MediaManagePanel() {
               }`}
             >
               {t === 'VIDEO' ? <Video className="w-3.5 h-3.5" /> : <Music className="w-3.5 h-3.5" />}
-              {TYPE_META[t].label}
+              {MEDIA_TYPE_META[t].label}
             </button>
           ))}
         </div>
@@ -485,7 +474,7 @@ export default function MediaManagePanel() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={TYPE_META[mediaType].accept}
+                accept={MEDIA_TYPE_META[mediaType].accept}
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
@@ -498,7 +487,7 @@ export default function MediaManagePanel() {
                   파일 선택
                 </Button>
                 <span className="text-xs text-gray-600 truncate">
-                  {uploadFile ? `${uploadFile.name} (${formatFileSize(uploadFile.size)})` : `${TYPE_META[mediaType].accept} 파일`}
+                  {uploadFile ? `${uploadFile.name} (${formatFileSize(uploadFile.size)})` : `${MEDIA_TYPE_META[mediaType].accept} 파일`}
                 </span>
               </div>
             </div>
