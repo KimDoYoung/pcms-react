@@ -12,6 +12,7 @@ import Fab from '@/mobile/components/Fab'
 import MobileSearchBar from '@/mobile/components/MobileSearchBar'
 import { formatDate } from '@/lib/utils'
 import { useSnoteList } from '@/domain/snote/hooks/useSnoteQueries'
+import { MobileList, MobileListItem } from '@/mobile/components/MobileList'
 
 export default function MSnoteListPage() {
   const navigate = useNavigate()
@@ -32,10 +33,10 @@ export default function MSnoteListPage() {
 
       {items.length > 0 && (
         <>
-          <ul className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+          <MobileList>
             {items.map((n) => (
-              <li key={n.id}>
-                <button type="button" onClick={() => navigate(`/m/snote/${n.id}`)} className="w-full min-h-16 flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50">
+              <MobileListItem key={n.id}>
+                <button type="button" onClick={() => navigate(`/m/snote/${n.id}`)} className="w-full min-h-16 flex items-center gap-3 px-4 py-3 text-left">
                   <Lock className="w-5 h-5 text-gray-300 shrink-0" />
                   <span className="flex-1 min-w-0">
                     <span className="block text-base font-medium text-gray-800 truncate">{n.title || '(제목없음)'}</span>
@@ -43,9 +44,9 @@ export default function MSnoteListPage() {
                   </span>
                   <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
                 </button>
-              </li>
+              </MobileListItem>
             ))}
-          </ul>
+          </MobileList>
           <LoadMoreButton loaded={items.length} total={data?.pages[0]?.total ?? 0} hasMore={!!hasNextPage} loading={isFetchingNextPage} onClick={() => fetchNextPage()} />
         </>
       )}

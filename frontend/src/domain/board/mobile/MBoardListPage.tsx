@@ -11,6 +11,7 @@ import LoadMoreButton from '@/shared/components/LoadMoreButton'
 import MobileSearchBar from '@/mobile/components/MobileSearchBar'
 import { formatDate } from '@/lib/utils'
 import { useBoards, usePostSearch } from '@/domain/board/hooks/useBoardQueries'
+import { MobileList, MobileListItem } from '@/mobile/components/MobileList'
 
 export default function MBoardListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -38,19 +39,19 @@ function BoardList() {
   if (boards.length === 0) return <p className="py-16 text-center text-sm text-gray-400">게시판이 없습니다.</p>
 
   return (
-    <ul className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+    <MobileList>
       {boards.map((b) => (
-        <li key={b.id}>
-          <button type="button" onClick={() => navigate(`/m/board/${b.id}`)} className="w-full min-h-14 flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50">
+        <MobileListItem key={b.id}>
+          <button type="button" onClick={() => navigate(`/m/board/${b.id}`)} className="w-full min-h-14 flex items-center gap-3 px-4 py-3 text-left">
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-semibold text-gray-800 truncate">{b.boardNameKor}</span>
               {b.description && <span className="block text-xs text-gray-500 truncate">{b.description}</span>}
             </span>
             <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
           </button>
-        </li>
+        </MobileListItem>
       ))}
-    </ul>
+    </MobileList>
   )
 }
 
