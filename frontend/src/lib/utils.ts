@@ -89,6 +89,15 @@ export const formatYmd = (input: Date | string): string => {
 }
 
 /**
+ * Date를 파일명에 쓰기 좋은 yyyyMMdd_HHmmss 형식으로 변환합니다.
+ * @param input - Date 객체 또는 epoch millis (예: File.lastModified)
+ * @returns 'yyyyMMdd_HHmmss' 형식의 문자열 (예: '20261215_143005')
+ */
+export function formatTimestamp(input: Date | number): string {
+  return format(input, "yyyyMMdd_HHmmss");
+}
+
+/**
  * 파일 크기를 사람이 읽기 쉬운 문자열로 변환합니다.
  * @param bytes - 바이트 단위의 파일 크기
  * @returns 포맷팅된 파일 크기 문자열 (예: '1.5 MB', '320.0 KB')

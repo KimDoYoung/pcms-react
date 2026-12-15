@@ -4,8 +4,10 @@ import kr.co.kalpa.pcms.domain.todo.dto.TodoDto;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -37,6 +39,14 @@ public class TodoServiceImpl implements TodoService {
         return todoMapper.selectTodoList().stream()
                 .map(this::toDto)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public TodoDto modify(Long id, String content) {
+        if (todoMapper.updateTodo(id, content) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "할 일을 찾을 수 없습니다.");
+        }
+        return toDto(todoMapper.selectTodo(id));
     }
 
     @Override

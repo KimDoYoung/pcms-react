@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
 import { useAuthStore } from '@/shared/store/authStore'
+import { getHomePath } from '@/mobile/viewMode'
 
 function LoginPage() {
   const navigate = useNavigate()
@@ -30,7 +31,7 @@ function LoginPage() {
         userPw: password,
       })
       setTokens(res.accessToken, res.refreshToken, userId, res.userNm)
-      navigate('/')
+      navigate(getHomePath())
     } catch {
       setLoginError('아이디 또는 비밀번호가 올바르지 않습니다.')
       setPassword('')
@@ -89,6 +90,8 @@ function LoginPage() {
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
               disabled={isLoading}
+              autoCapitalize="none"
+              autoCorrect="off"
               className="w-full h-11 px-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-300 focus:border-blue-400 disabled:opacity-50"
             />
           </div>

@@ -23,6 +23,16 @@
         ORDER BY id DESC
     </select>
 
+    <select id="selectTodo" resultType="kr.co.kalpa.pcms.domain.todo.entity.Todo">
+        SELECT id, content, created_at as createdAt
+        FROM cms.todo
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateTodo">
+        UPDATE cms.todo SET content = #{content} WHERE id = #{id}
+    </update>
+
     <delete id="deleteTodo">
         DELETE FROM cms.todo WHERE id = #{id}
     </delete>

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, Menu, X, ChevronRight, LogOut, User, LayoutGrid } from 'lucide-react'
+import { Settings, Menu, X, ChevronRight, LogOut, User, LayoutGrid, Smartphone } from 'lucide-react'
 import { useAuthStore } from '@/shared/store/authStore'
 import { useTabStore } from '@/shared/layout/tabStore'
 import { useTabContext } from '@/shared/layout/TabContext'
@@ -9,6 +9,8 @@ import { apiClient } from '@/lib/apiClient'
 import { getMenuGroups, type MenuItem, type MenuGroup } from '@/shared/layout/routeConfig'
 import wizardImg from '@/assets/wizard.png'
 import { Button } from '@/shared/components/ui/button'
+import { logout } from '@/shared/store/logout'
+import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
 
 function DropdownMenu({ group, isOpen, onToggle, onOpenTab }: {
   group: MenuGroup
@@ -65,7 +67,7 @@ function Toolbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [expandedMobileGroups, setExpandedMobileGroups] = useState<Set<string>>(new Set())
   const navigate = useNavigate()
-  const { accessToken, userNm, clearAuth } = useAuthStore()
+  const { accessToken, userNm } = useAuthStore()
 
   // routeConfig에서 동적으로 메뉴 그룹 생성
   const menuGroups = useMemo(() => getMenuGroups(), [])
@@ -112,12 +114,7 @@ function Toolbar() {
   }
 
   async function handleLogout() {
-    try {
-      await apiClient.post('/auth/logout')
-    } catch {
-      // 실패해도 클라이언트 상태는 초기화
-    }
-    clearAuth()
+    await logout()
     setIsMobileMenuOpen(false)
     navigate('/login')
   }
@@ -284,7 +281,14 @@ function Toolbar() {
               })}
             </div>
 
-            <div className="p-4 border-t border-gray-100">
+            <div className="p-4 border-t border-gray-100 space-y-1">
+              <Button
+                variant="ghost"
+                className="w-full justify-start text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                onClick={() => { setIsMobileMenuOpen(false); navigate(MOBILE_BASE_PATH) }}
+              >
+                <Smartphone className="w-4 h-4 mr-3" /> 모바일 화면
+              </Button>
               <Button 
                 variant="ghost" 
                 className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-50"
