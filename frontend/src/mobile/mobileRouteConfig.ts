@@ -16,6 +16,10 @@ import { CalendarDays, FolderOpen, House, Menu, NotebookPen, type LucideIcon } f
 import MobileHomePage from '@/mobile/pages/MobileHomePage'
 import MobileMorePage from '@/mobile/pages/MobileMorePage'
 import MApNodePage from '@/domain/apnode/mobile/MApNodePage'
+import MDiaryListPage from '@/domain/diary/mobile/MDiaryListPage'
+import MDiaryRegisterPage from '@/domain/diary/mobile/MDiaryRegisterPage'
+import MDiaryViewPage from '@/domain/diary/mobile/MDiaryViewPage'
+import MCalendarPage from '@/domain/calendar/mobile/MCalendarPage'
 import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
 
 export interface MobileRoute {
@@ -30,8 +34,11 @@ export const MOBILE_ROUTES: MobileRoute[] = [
   { path: '', title: 'PCMS', Component: MobileHomePage, desktopPath: '/', navTab: { label: '홈', icon: House } },
   { path: 'files', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } },
   { path: 'files/:folderId', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode' },
-  { path: 'diary', title: '일지', desktopPath: '/diary', navTab: { label: '일지', icon: NotebookPen } },
-  { path: 'calendar', title: '달력', desktopPath: '/calendar', navTab: { label: '달력', icon: CalendarDays } },
+  { path: 'diary', title: '일지', Component: MDiaryListPage, desktopPath: '/diary', navTab: { label: '일지', icon: NotebookPen } },
+  // 'diary/write'가 'diary/:id'보다 앞에 있어야 findMobileRoute(헤더 제목)가 맞게 찾는다.
+  { path: 'diary/write', title: '일지 쓰기', Component: MDiaryRegisterPage, desktopPath: '/diary/register' },
+  { path: 'diary/:id', title: '일지', Component: MDiaryViewPage, desktopPath: '/diary' },
+  { path: 'calendar', title: '달력', Component: MCalendarPage, desktopPath: '/calendar', navTab: { label: '달력', icon: CalendarDays } },
   { path: 'more', title: '더보기', Component: MobileMorePage, navTab: { label: '더보기', icon: Menu } },
 ]
 

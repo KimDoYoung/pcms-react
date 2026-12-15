@@ -7,7 +7,7 @@
  *
  * - value : 외부에서 주입하는 HTML 문자열 (편집 모드에서 비동기 로드 지원)
  * - onChange : 내용이 바뀔 때 HTML 문자열로 콜백
- * - minHeight : 에디터 최소 높이 (기본 250px)
+ * - minHeight : 에디터 최소 높이, CSS 길이값 (기본 250px. 예: '400px', '45dvh')
  * - headingLevels : 툴바에 노출할 헤딩 레벨 (기본 [1,2,3])
  * - placeholder : 빈 상태 안내 문구
  * - onSave : Ctrl+S(맥은 Cmd+S) 저장 콜백. 지정하면 브라우저 기본 "페이지 저장" 다이얼로그를 막고 대신 호출한다.
@@ -103,7 +103,8 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
       onChange(editor.getHTML())
     },
     editorProps: {
-      attributes: { class: `markdown-body ProseMirror min-h-[${minHeight}] px-4 py-3 focus:outline-none` },
+      // Tailwind는 런타임에 만든 클래스(min-h-[${값}])를 만들지 않으므로 최소 높이는 인라인 스타일로 준다.
+      attributes: { class: 'markdown-body ProseMirror px-4 py-3 focus:outline-none', style: `min-height: ${minHeight}` },
       handleKeyDown(_view, event) {
         if (event.key === 'Tab' && event.shiftKey) {
           onShiftTab?.()
