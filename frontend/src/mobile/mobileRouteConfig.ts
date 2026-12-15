@@ -15,6 +15,7 @@ import { matchPath } from 'react-router-dom'
 import { CalendarDays, FolderOpen, House, Menu, NotebookPen, type LucideIcon } from 'lucide-react'
 import MobileHomePage from '@/mobile/pages/MobileHomePage'
 import MobileMorePage from '@/mobile/pages/MobileMorePage'
+import MApNodePage from '@/domain/apnode/mobile/MApNodePage'
 import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
 
 export interface MobileRoute {
@@ -27,7 +28,8 @@ export interface MobileRoute {
 
 export const MOBILE_ROUTES: MobileRoute[] = [
   { path: '', title: 'PCMS', Component: MobileHomePage, desktopPath: '/', navTab: { label: '홈', icon: House } },
-  { path: 'files', title: '파일관리', desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } },
+  { path: 'files', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } },
+  { path: 'files/:folderId', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode' },
   { path: 'diary', title: '일지', desktopPath: '/diary', navTab: { label: '일지', icon: NotebookPen } },
   { path: 'calendar', title: '달력', desktopPath: '/calendar', navTab: { label: '달력', icon: CalendarDays } },
   { path: 'more', title: '더보기', Component: MobileMorePage, navTab: { label: '더보기', icon: Menu } },
