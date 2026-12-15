@@ -90,6 +90,8 @@ function LoginPage() {
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
               disabled={isLoading}
+              autoCapitalize="none"
+              autoCorrect="off"
               className="w-full h-11 px-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-300 focus:border-blue-400 disabled:opacity-50"
             />
           </div>

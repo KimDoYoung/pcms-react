@@ -2,6 +2,7 @@ package kr.co.kalpa.pcms.domain.todo;
 import kr.co.kalpa.pcms.domain.todo.service.TodoService;
 import kr.co.kalpa.pcms.domain.todo.dto.TodoDto;
 import kr.co.kalpa.pcms.domain.todo.dto.TodoCreateDto;
+import kr.co.kalpa.pcms.domain.todo.dto.TodoUpdateDto;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,6 +37,11 @@ public class TodoController {
     @GetMapping
     public ResponseEntity<List<TodoDto>> list() {
         return ResponseEntity.ok(todoService.getList());
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<TodoDto> update(@PathVariable Long id, @Valid @RequestBody TodoUpdateDto updateDto) {
+        return ResponseEntity.ok(todoService.modify(id, updateDto.getContent()));
     }
 
     @DeleteMapping("/{id}")
