@@ -19,9 +19,9 @@ import java.util.Set;
  */
 public class SpaForwardFilter extends OncePerRequestFilter {
 
-    // frontend routeConfig.ts / App.tsx의 최상위 경로 세그먼트
+    // frontend routeConfig.ts / App.tsx / mobile/mobileRouteConfig.ts(/m 하위)의 최상위 경로 세그먼트
     private static final Set<String> SPA_ROOTS = Set.of(
-            "login", "apnode", "assets", "boards", "calendar", "diary", "image-editor", "jangbi",
+            "login", "m", "apnode", "assets", "boards", "calendar", "diary", "image-editor", "jangbi",
             "movie", "posts", "practice", "settings", "snote", "stickers", "user-info", "utility",
             "videos", "wisdom"
     );

@@ -32,6 +32,8 @@ class SpaForwardFilterTest {
         assertThat(run(req("GET", "/jangbi/269/edit", BROWSER_ACCEPT))).isEqualTo("/index.html");
         assertThat(run(req("GET", "/posts/html/171", BROWSER_ACCEPT))).isEqualTo("/index.html");
         assertThat(run(req("GET", "/assets", BROWSER_ACCEPT))).isEqualTo("/index.html");
+        assertThat(run(req("GET", "/m", BROWSER_ACCEPT))).isEqualTo("/index.html");
+        assertThat(run(req("GET", "/m/files/abc123", BROWSER_ACCEPT))).isEqualTo("/index.html");
     }
 
     @Test
