@@ -29,6 +29,7 @@
  *         Tab(들여쓰기+2칸) / Shift+Tab(내어쓰기) / Enter/Shift+Enter(목록 자동이어쓰기)
  */
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { flushSync } from 'react-dom';
 import { formatDate } from '@/lib/utils';
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS, getNextColor } from '@/shared/components/editor/editorColors';
 import EditorContextMenu, { type EditorContextMenuEntry } from '@/shared/components/editor/EditorContextMenu';
@@ -149,25 +150,47 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
         updateContent(textarea, start, end, newText, 0, 0);
     };
 
+    // 현재 본문의 [start,end]를 text로 바꾼다. 입력 중이던 커서는 같은 글자 위치에 남긴다.
+    const replaceRangeKeepingCaret = (start: number, end: number, text: string) => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        const current = textarea.value;
+        const movePos = (pos: number) => {
+            if (pos >= end) return pos + text.length - (end - start);
+            return pos > start ? start + text.length : pos;
+        };
+        const selStart = movePos(textarea.selectionStart);
+        const selEnd = movePos(textarea.selectionEnd);
+        const scrollTop = textarea.scrollTop;
+        const updated = current.substring(0, start) + text + current.substring(end);
+        // value가 바뀌면 브라우저가 커서를 맨 끝으로 보내므로, DOM에 즉시 반영한 뒤 되돌린다.
+        flushSync(() => {
+            setForm({ content: updated });
+            onChange(updated);
+        });
+        textarea.setSelectionRange(selStart, selEnd);
+        textarea.scrollTop = scrollTop;
+    };
+
     // 이미지 파일을 업로드하고 [start,end] 위치에 마크다운 이미지 코드를 삽입 (붙여넣기/파일선택 공용)
     const uploadImageAtRange = async (file: File, start: number, end: number) => {
         const placeholderId = Date.now();
         const loadingText = `![Uploading image ${placeholderId}...]()\n`;
-        const newContent = form.content.substring(0, start) + loadingText + form.content.substring(end);
-        setForm({ content: newContent });
-        onChange(newContent);
+        replaceRangeKeepingCaret(start, end, loadingText);
+
+        // 업로드 중에도 계속 입력할 수 있으므로, 시작 시점의 본문이 아니라 현재 본문에서 자리표시만 찾아 바꾼다.
+        // 사용자가 자리표시를 지웠으면 이미지를 넣지 않는다.
+        const replaceLoadingText = (text: string) => {
+            const at = textareaRef.current?.value.indexOf(loadingText) ?? -1;
+            if (at >= 0) replaceRangeKeepingCaret(at, at + loadingText.length, text);
+        };
 
         try {
             const actualUrl = await uploadEditorImage(file);
-            const markdownImage = `![image](${actualUrl})\n`;
-            const finalContent = newContent.replace(loadingText, markdownImage);
-            setForm({ content: finalContent });
-            onChange(finalContent);
+            replaceLoadingText(`![image](${actualUrl})\n`);
         } catch {
             showMessage(IMAGE_UPLOAD_ERROR_MESSAGE, 'error');
-            const revertedContent = newContent.replace(loadingText, '');
-            setForm({ content: revertedContent });
-            onChange(revertedContent);
+            replaceLoadingText('');
         }
     };
 
