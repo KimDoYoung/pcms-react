@@ -16,7 +16,8 @@ public interface ApNodeService {
     List<ApNodeDto> getPath(String id);
     ApNodeDto getNode(String id);
 
-    List<ApNodeDto> searchNodes(String keyword);
+    /** folderId 아래(하위 폴더 포함)에서 이름으로 찾는다. folderId가 null이면 전체. 최대 100건. */
+    List<ApNodeDto> searchNodes(String keyword, String folderId);
 
     ApNodeDto createDirectory(DirectoryCreateDto dto);
     ApNodeDto uploadFile(String parentId, MultipartFile file) throws IOException;

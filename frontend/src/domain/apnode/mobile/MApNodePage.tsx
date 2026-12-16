@@ -4,6 +4,7 @@
  * 목적: 모바일 파일관리 화면(/m/files, /m/files/:folderId).
  *       휴대폰으로 찍은 사진/캡처를 바로 올리고, 폴더를 오가며 파일을 보고 관리한다.
  *       - 폴더 이동: 폴더를 누르면 /m/files/:folderId 로 이동 (휴대폰 뒤로가기로 상위로)
+ *       - 찾기: 지금 폴더와 그 하위 폴더 전체에서 이름으로 찾는다 (?q=, 최상위에서는 전체). 결과는 위치와 함께 목록으로 보여준다
  *       - 미리보기: 파일을 누르면 전체화면 MApNodeViewer (?view=id, 뒤로가기로 닫힘)
  *       - 문서 보기: Word·Excel·PowerPoint 등 브라우저가 못 여는 파일은 누르면 AView 새 탭으로 연다
  *       - PDF: 휴대폰 브라우저는 화면 안에 끼운 PDF를 못 그려 '열기' 버튼만 보여주므로, 누르면 바로 새 탭으로 연다
@@ -17,6 +18,7 @@ import { useCallback, useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Camera, ChevronRight, FolderPlus, Images, LayoutGrid, List, MoreVertical, Plus } from 'lucide-react'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
+import { APNODE_SEARCH_LIMIT, useApNodeSearch } from '@/domain/apnode/hooks/useApNodeSearch'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
 import { openApNodeInAView, uploadApNodeFile } from '@/domain/apnode/api/apNodeApi'
 import { getNodeIcon, getNodeThumbSrc, isPdf, needsAView } from '@/domain/apnode/utils/apNodeUtils'
@@ -28,6 +30,7 @@ import MApNodeTile from '@/domain/apnode/mobile/MApNodeTile'
 import MApNodeUploadSheet from '@/domain/apnode/mobile/MApNodeUploadSheet'
 import MApNodeViewer from '@/domain/apnode/mobile/MApNodeViewer'
 import BottomSheet, { SheetAction } from '@/mobile/components/BottomSheet'
+import MobileSearchBar from '@/mobile/components/MobileSearchBar'
 import Fab from '@/mobile/components/Fab'
 import { useFileUploadQueue } from '@/shared/upload/useFileUploadQueue'
 import { isOverUploadLimit, MAX_UPLOAD_BYTES, normalizeUploadFileName } from '@/shared/upload/uploadFile'
@@ -51,6 +54,13 @@ function Thumb({ node, className }: { node: ApNode; className?: string }) {
   )
 }
 
+/** 검색 결과가 들어 있는 위치. 찾기를 시작한 폴더 아래의 경로만 보여준다. */
+function searchLocation(node: ApNode, fromFolderId: string | null) {
+  const path = node.pathNodes ?? []
+  const names = path.slice(path.findIndex((p) => p.id === fromFolderId) + 1).map((p) => p.name)
+  return names.length > 0 ? names.join(' / ') : fromFolderId ? '이 폴더' : '최상위'
+}
+
 export default function MApNodePage() {
   const { folderId } = useParams()
   const currentId = folderId ?? null
@@ -58,7 +68,13 @@ export default function MApNodePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { showMessage } = useMessage()
 
-  const { currentItems, breadcrumb, isLoading } = useApNodeData(currentId)
+  const keyword = searchParams.get('q') ?? ''
+  const folder = useApNodeData(currentId)
+  const search = useApNodeSearch(keyword, currentId)
+  const { breadcrumb } = folder
+  const currentItems = keyword ? search.data ?? [] : folder.currentItems
+  const isLoading = keyword ? search.isLoading : folder.isLoading
+  const searchFailed = !!keyword && search.isError
   const folderName = breadcrumb.length > 0 ? breadcrumb[breadcrumb.length - 1].name : '최상위'
   // 폴더를 먼저, 그 안에서는 서버가 준 순서를 유지한다.
   const items = [...currentItems].sort((a, b) => Number(b.nodeType === 'D') - Number(a.nodeType === 'D'))
@@ -82,13 +98,19 @@ export default function MApNodePage() {
     onMoved: () => { setMovingNode(null); showMessage('옮겼습니다.', 'success') },
   })
 
+  // 찾기 결과에서 미리보기를 열고 닫아도 검색어가 남도록 함께 넣는다.
+  const withKeyword = useCallback(
+    (params: Record<string, string>) => (keyword ? { q: keyword, ...params } : params),
+    [keyword],
+  )
+
   // ── 미리보기: URL(?view=id)로 열어 휴대폰 뒤로가기로 닫히게 한다 ──
   const viewId = searchParams.get('view')
   const openedViewerByPush = useRef(false)
 
   function openViewer(id: string) {
     openedViewerByPush.current = true
-    setSearchParams({ view: id })
+    setSearchParams(withKeyword({ view: id }))
   }
 
   const closeViewer = useCallback(() => {
@@ -96,9 +118,9 @@ export default function MApNodePage() {
       openedViewerByPush.current = false
       navigate(-1)
     } else {
-      setSearchParams({}, { replace: true })
+      setSearchParams(withKeyword({}), { replace: true })
     }
-  }, [navigate, setSearchParams])
+  }, [navigate, setSearchParams, withKeyword])
 
   async function openInNewTab(node: ApNode) {
     try {
@@ -189,8 +211,8 @@ export default function MApNodePage() {
           ))}
         </nav>
         <div className="flex items-center justify-between px-4 pb-1.5">
-          <span className="text-xs text-gray-400">{isLoading ? '불러오는 중...' : `${items.length}개`}</span>
-          <div className="flex">
+          <span className="text-xs text-gray-400">{isLoading ? '불러오는 중...' : keyword ? `찾은 결과 ${items.length}개${items.length >= APNODE_SEARCH_LIMIT ? ' (앞부분만 표시)' : ''}` : `${items.length}개`}</span>
+          <div className={cn('flex', keyword && 'invisible')}>
             <button type="button" onClick={() => changeViewMode('grid')} className={cn('w-9 h-9 flex items-center justify-center rounded-lg', viewMode === 'grid' ? 'text-blue-600' : 'text-gray-400')} aria-label="격자 보기">
               <LayoutGrid className="w-5 h-5" />
             </button>
@@ -201,13 +223,28 @@ export default function MApNodePage() {
         </div>
       </div>
 
-      {!isLoading && items.length === 0 && (
+      <div className="px-3 pt-3">
+        <MobileSearchBar
+          key={`${currentId}:${keyword}`}
+          keyword={keyword}
+          placeholder={currentId ? '이 폴더 아래에서 찾기' : '전체에서 찾기'}
+          onSearch={(q) => setSearchParams(q ? { q } : {}, { replace: true })}
+        />
+      </div>
+
+      {searchFailed && <p className="px-6 py-20 text-center text-sm text-red-500">찾지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
+      {keyword && !isLoading && !searchFailed && items.length === 0 && (
+        <p className="px-6 py-20 text-center text-sm text-gray-400 break-all">
+          {currentId ? `'${folderName}' 아래에` : '전체에'} &apos;{keyword}&apos; 검색 결과가 없습니다.
+        </p>
+      )}
+      {!keyword && !isLoading && items.length === 0 && (
         <div className="px-6 py-20 text-center text-sm text-gray-400">
           비어 있습니다.<br />오른쪽 아래 + 버튼으로 사진을 올려 보세요.
         </div>
       )}
 
-      {viewMode === 'grid' ? (
+      {viewMode === 'grid' && !keyword ? (
         <ul className="grid grid-cols-3 gap-2 p-3">
           {items.map((node) => (
             <li key={node.id} className="relative">
@@ -226,6 +263,7 @@ export default function MApNodePage() {
           ))}
         </ul>
       ) : (
+        <div className="pt-3">
         <MobileList flush>
           {items.map((node) => (
             <MobileListItem key={node.id} className="flex items-center">
@@ -237,6 +275,7 @@ export default function MApNodePage() {
                     {node.nodeType === 'D' ? `항목 ${node.childCount}개` : node.fileSize != null ? formatFileSize(node.fileSize) : ''}
                     {' · '}{formatDate(node.modifyDt || node.createDt, false)}
                   </span>
+                  {keyword && <span className="block text-xs text-blue-500 truncate">{searchLocation(node, currentId)}</span>}
                 </span>
               </button>
               <button type="button" onClick={() => setActionNode(node)} className="w-12 h-12 flex items-center justify-center text-gray-400" aria-label={`${node.name} 더보기`}>
@@ -245,6 +284,7 @@ export default function MApNodePage() {
             </MobileListItem>
           ))}
         </MobileList>
+        </div>
       )}
 
       <Fab label="올리기" onClick={() => setAddSheetOpen(true)}>
@@ -309,7 +349,7 @@ export default function MApNodePage() {
         <MApNodeViewer
           nodes={viewables}
           currentId={viewId}
-          onChange={(id) => setSearchParams({ view: id }, { replace: true })}
+          onChange={(id) => setSearchParams(withKeyword({ view: id }), { replace: true })}
           onClose={closeViewer}
           onMore={setActionNode}
           onOpenInNewTab={openInNewTab}

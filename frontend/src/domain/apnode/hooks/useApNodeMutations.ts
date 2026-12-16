@@ -30,6 +30,7 @@ export function useApNodeMutations({
     queryClient.invalidateQueries({ queryKey: ['apnode-children'] })
     queryClient.invalidateQueries({ queryKey: ['apnode-roots'] })
     queryClient.invalidateQueries({ queryKey: ['apnode-path'] })
+    queryClient.invalidateQueries({ queryKey: ['apnode-search'] })
   }, [queryClient])
 
   const createDirMutation = useMutation({

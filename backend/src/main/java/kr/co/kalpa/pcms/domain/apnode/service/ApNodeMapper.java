@@ -16,7 +16,7 @@ public interface ApNodeMapper {
     List<ApNode> selectChildren(String parentId);
     List<ApNode> selectAncestors(String id);
 
-    List<ApNode> searchByName(String keyword);
+    List<ApNode> searchByName(@Param("keyword") String keyword, @Param("folderId") String folderId);
 
     void softDelete(String id);
     void softDeleteDescendants(String id);

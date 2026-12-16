@@ -58,8 +58,10 @@ public class ApNodeController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<ApNodeDto>> search(@RequestParam String q) {
-        return ResponseEntity.ok(apNodeService.searchNodes(q));
+    public ResponseEntity<List<ApNodeDto>> search(
+            @RequestParam String q,
+            @RequestParam(required = false) String folderId) {
+        return ResponseEntity.ok(apNodeService.searchNodes(q, folderId));
     }
 
     @GetMapping("/{id}/children")

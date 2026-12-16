@@ -92,7 +92,7 @@
         WITH RECURSIVE descendants AS (
             SELECT id FROM cms.ap_node WHERE parent_id = CAST(#{id} AS UUID)
             UNION ALL
-            SELECT n.id FROM cms.ap_node n JOIN descendants d ON n.parent_id = n.id
+            SELECT n.id FROM cms.ap_node n JOIN descendants d ON n.parent_id = d.id
         )
         UPDATE cms.ap_node
         SET is_deleted = TRUE, delete_dt = CURRENT_TIMESTAMP
@@ -145,11 +145,32 @@
         WHERE id = CAST(#{id} AS UUID)
     </update>
 
+    <!-- folderId 아래(하위 폴더 포함)에서 이름으로 찾는다. folderId가 없으면 최상위부터 전체.
+         위에서부터 살아 있는 폴더만 따라 내려가므로 삭제된 폴더 안의 파일은 나오지 않는다. -->
     <select id="searchByName" resultType="kr.co.kalpa.pcms.domain.apnode.entity.ApNode">
+        WITH RECURSIVE tree AS (
+            SELECT id
+            FROM cms.ap_node
+            WHERE is_deleted = FALSE
+            <choose>
+                <when test="folderId != null">
+                    AND parent_id = CAST(#{folderId} AS UUID)
+                </when>
+                <otherwise>
+                    AND parent_id IS NULL
+                </otherwise>
+            </choose>
+            UNION
+            SELECT n.id
+            FROM cms.ap_node n
+            JOIN tree t ON n.parent_id = t.id
+            WHERE n.is_deleted = FALSE
+        )
         SELECT <include refid="selectColumns"/>
         FROM cms.ap_node
-        WHERE name ILIKE CONCAT('%', #{keyword}, '%')
-          AND is_deleted = FALSE
+        WHERE id IN (SELECT id FROM tree)
+          -- 파일명에 흔한 '_'가 LIKE 와일드카드로 처리되지 않도록 STRPOS로 비교한다
+          AND STRPOS(LOWER(name), LOWER(#{keyword})) &gt; 0
         ORDER BY node_type ASC, name ASC
         LIMIT 100
     </select>
