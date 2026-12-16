@@ -17,11 +17,12 @@ import { Camera, ChevronRight, FolderPlus, Images, LayoutGrid, List, MoreVertica
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
 import { uploadApNodeFile } from '@/domain/apnode/api/apNodeApi'
-import { getNodeIcon, isImage } from '@/domain/apnode/utils/apNodeUtils'
+import { getNodeIcon, getNodeThumbSrc } from '@/domain/apnode/utils/apNodeUtils'
 import { getApNodeViewMode, mApNodePath, setApNodeViewMode, setLastUploadFolderId, type MApNodeViewMode } from '@/domain/apnode/mobile/mApNodePrefs'
 import MApNodeActionSheet from '@/domain/apnode/mobile/MApNodeActionSheet'
 import MApNodeFolderPicker from '@/domain/apnode/mobile/MApNodeFolderPicker'
 import MApNodeNameDialog from '@/domain/apnode/mobile/MApNodeNameDialog'
+import MApNodeTile from '@/domain/apnode/mobile/MApNodeTile'
 import MApNodeUploadSheet from '@/domain/apnode/mobile/MApNodeUploadSheet'
 import MApNodeViewer from '@/domain/apnode/mobile/MApNodeViewer'
 import BottomSheet, { SheetAction } from '@/mobile/components/BottomSheet'
@@ -40,7 +41,7 @@ function isViewable(n: ApNode) {
 }
 
 function Thumb({ node, className }: { node: ApNode; className?: string }) {
-  const src = node.thumbnailUrl || (node.fileUrl && isImage(node) ? node.fileUrl : undefined)
+  const src = getNodeThumbSrc(node)
   return (
     <div className={cn('bg-gray-100 overflow-hidden flex items-center justify-center', className)}>
       {src ? <img src={src} alt="" loading="lazy" className="w-full h-full object-cover" /> : getNodeIcon(node)}
@@ -199,8 +200,7 @@ export default function MApNodePage() {
           {items.map((node) => (
             <li key={node.id} className="relative">
               <button type="button" onClick={() => handleItemClick(node)} className="w-full text-left active:opacity-70">
-                <Thumb node={node} className="aspect-square rounded-xl" />
-                <p className="mt-1 px-0.5 text-xs text-gray-700 truncate">{node.name}</p>
+                <MApNodeTile node={node} />
               </button>
               <button
                 type="button"

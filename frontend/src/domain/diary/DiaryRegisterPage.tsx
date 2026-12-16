@@ -40,6 +40,8 @@ function DiaryRegisterPage() {
   // 저장된 시점의 스냅샷 — 현재 값과 비교해 변경 여부 판단
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [hasDraft, setHasDraft] = useState(false)
+  // ContentEditor는 처음 받은 value만 반영하므로, 임시저장을 불러올 때는 key를 바꿔 다시 마운트한다.
+  const [editorKey, setEditorKey] = useState(0)
   const isSubmitting = useRef(false)
   const titleRef = useRef<HTMLInputElement>(null)
   const contentEditorRef = useRef<ContentEditorHandle>(null)
@@ -252,6 +254,7 @@ function DiaryRegisterPage() {
       const { title: dTitle, content: dContent } = JSON.parse(draft)
       setTitle(dTitle)
       setContent(dContent)
+      setEditorKey((k) => k + 1)
       setHasDraft(false)
       showMessage('임시 저장된 데이터를 불러왔습니다.', 'info')
     }
@@ -382,7 +385,7 @@ function DiaryRegisterPage() {
           {contentReady && (
             <ContentEditor
               ref={contentEditorRef}
-              key={diaryDate}
+              key={`${diaryDate}-${editorKey}`}
               value={content}
               onChange={setContent}
               placeholder="오늘의 일지를 작성하세요..."

@@ -32,6 +32,11 @@ export function getPublicFileUrl(node: ApNode | null | undefined): string {
   return ''
 }
 
+/** 목록/격자에 보여줄 썸네일 주소. 썸네일이 없는 이미지는 원본을 쓰고, 그림이 없으면 undefined. */
+export function getNodeThumbSrc(node: ApNode): string | undefined {
+  return node.thumbnailUrl || (node.fileUrl && isImage(node) ? node.fileUrl : undefined)
+}
+
 export function getNodeIcon(node: ApNode) {
   if (node.nodeType === 'D') return <Folder className="w-8 h-8 text-yellow-400" />
   if (node.nodeType === 'L') return <Link2 className="w-8 h-8 text-blue-400" />
