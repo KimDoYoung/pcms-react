@@ -5,7 +5,8 @@
  *       날짜를 누르면 그 날의 공휴일·절기·일정·습관기록·일지가 펼쳐진다.
  *       - 핸드폰: 칸에는 날짜와 점(일정·습관·일지)만 보인다
  *       - 탭 세로: 칸 안에 내용까지 보이고, 고른 날의 내용은 달력 아래
- *       - 탭 가로: 칸 안에 내용까지 보이고, 고른 날의 내용은 달력 오른쪽
+ *       - 탭 가로: 달력만 화면 전체에 크게 보인다 (고른 날의 내용은 숨김)
+ *       날짜를 두 번 누르면 그 날의 일지로 간다 (없으면 그 날짜로 쓰기).
  *       - 개인 일정(S)은 눌러서 수정/삭제, 오른쪽 아래 버튼으로 고른 날에 추가
  *       - 일지가 있으면 보기, 없으면 그 날짜로 일지 쓰기
  *       고른 날짜를 URL에 두어, 일지를 보고 뒤로 와도 같은 날이 선택되어 있다.
@@ -28,6 +29,7 @@ import type { CalendarEvent } from '@/domain/calendar/types/calendar'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const SWIPE_THRESHOLD = 60
+const DOUBLE_TAP_MS = 350
 
 export default function MCalendarPage() {
   const navigate = useNavigate()
@@ -39,17 +41,32 @@ export default function MCalendarPage() {
   const month = Number(selectedYmd.slice(4, 6))
 
   const { days, startYmd, endYmd, isLoading, isError } = useCalendarMonth(year, month)
-  const { data: diaries = [] } = useDiaryRange(startYmd, endYmd)
+  const { data: diaries = [], isSuccess: diariesLoaded } = useDiaryRange(startYmd, endYmd)
   const diaryByYmd = new Map(diaries.map((d) => [d.ymd, d]))
   const selectedDay = days.find((d) => d.ymd === selectedYmd)
   const selectedDiary = diaryByYmd.get(selectedYmd)
   const { data: lunar } = useLunarDate(selectedYmd)
 
   const [sheet, setSheet] = useState<{ open: boolean; target: CalendarEvent | null }>({ open: false, target: null })
+  const lastTap = useRef({ ymd: '', time: 0 })
   const touchStart = useRef<{ x: number; y: number } | null>(null)
 
   function select(ymd: string) {
     setSearchParams(ymd === todayYmd ? {} : { d: ymd }, { replace: true })
+  }
+
+  function openDiary(ymd: string) {
+    const diary = diaryByYmd.get(ymd)
+    navigate(diary ? `/m/diary/${diary.id}` : `/m/diary/write?date=${ymd}`)
+  }
+
+  // 터치 기기에서는 dblclick 이벤트가 안 오는 브라우저가 있어 두 번 누름을 직접 잰다.
+  function onDayTap(ymd: string, time: number) {
+    const isDouble = lastTap.current.ymd === ymd && time - lastTap.current.time < DOUBLE_TAP_MS
+    lastTap.current = { ymd, time }
+    if (!isDouble) select(ymd)
+    // 일지 목록을 받기 전이면 있는 일지도 없는 것으로 보여 쓰기 화면으로 잘못 가므로 기다린다.
+    else if (diariesLoaded) openDiary(ymd)
   }
 
   function moveMonth(delta: number) {
@@ -74,8 +91,8 @@ export default function MCalendarPage() {
   }
 
   return (
-    <main className="pb-24 tablet-wide:pb-0 tablet-wide:flex tablet-wide:items-start">
-      <section className="bg-white shadow-sm pb-2 tablet:pb-0 tablet-wide:flex-1 tablet-wide:min-w-0" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <main className="pb-24">
+      <section className="bg-white shadow-sm pb-2 tablet:pb-0" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex items-center justify-between px-2 py-2">
           <button type="button" onClick={() => moveMonth(-1)} className="w-11 h-11 flex items-center justify-center rounded-full text-gray-500 active:bg-gray-100" aria-label="이전 달">
             <ChevronLeft className="w-5 h-5" />
@@ -104,7 +121,7 @@ export default function MCalendarPage() {
               day={day}
               diary={diaryByYmd.get(day.ymd)}
               selected={day.ymd === selectedYmd}
-              onSelect={() => select(day.ymd)}
+              onTap={(time) => onDayTap(day.ymd, time)}
               onEditEvent={(ev) => setSheet({ open: true, target: ev })}
             />
           ))}
@@ -112,8 +129,7 @@ export default function MCalendarPage() {
         {isError && <p className="py-2 text-center text-xs text-red-500">일정을 불러오지 못했습니다.</p>}
       </section>
 
-      {/* 가로 탭: 달력이 길어 스크롤해도 고른 날 내용은 제자리에 둔다. 7rem = 상단바 + 하단 탭 */}
-      <section className="px-4 py-4 space-y-3 tablet-wide:sticky tablet-wide:top-0 tablet-wide:w-72 tablet-wide:shrink-0 tablet-wide:max-h-[calc(100dvh-7rem)] tablet-wide:overflow-y-auto tablet-wide:pb-24">
+      <section className="px-4 py-4 space-y-3 tablet-wide:hidden">
         <div className="flex items-baseline gap-2">
           <h3 className="text-base font-bold text-gray-800">{formatDate(selectedYmd, true, false)}</h3>
           {lunar && <span className="text-xs text-gray-400">{lunar.display}</span>}
@@ -170,7 +186,7 @@ export default function MCalendarPage() {
 
         <button
           type="button"
-          onClick={() => navigate(selectedDiary ? `/m/diary/${selectedDiary.id}` : `/m/diary/write?date=${selectedYmd}`)}
+          onClick={() => openDiary(selectedYmd)}
           className="w-full flex items-center gap-3 rounded-2xl bg-white shadow-sm px-4 py-3 text-left active:bg-gray-50"
         >
           <NotebookPen className={cn('w-5 h-5 shrink-0', selectedDiary ? 'text-emerald-600' : 'text-gray-300')} />
