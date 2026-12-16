@@ -7,6 +7,7 @@ import { Globe } from 'lucide-react'
 
 import { useTabParams } from '@/shared/layout/useTabParams'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 import { apiClient } from '@/lib/apiClient'
 import { formatYmd } from '@/lib/utils'
 
@@ -35,6 +36,7 @@ export default function MovieReviewFormPage() {
   const navigate = useNavigate()
   const { id } = useTabParams<{ id: string }>()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const [loading, setLoading] = useState(false)
   const [isReady, setIsReady] = useState(false)
   const [showCountryPanel, setShowCountryPanel] = useState(false)
@@ -93,6 +95,7 @@ export default function MovieReviewFormPage() {
   }, [id, reset, showMessage])
 
   const save = useCallback(async (data: FormValues, stay: boolean) => {
+    if (blockIfUploading()) return
     setLoading(true)
     try {
       if (targetId) {
@@ -111,7 +114,7 @@ export default function MovieReviewFormPage() {
     } finally {
       setLoading(false)
     }
-  }, [targetId, navigate, reset, showMessage])
+  }, [targetId, navigate, reset, showMessage, blockIfUploading])
 
   const onSubmit = useCallback((data: FormValues) => save(data, false), [save])
   const onSubmitStay = useCallback((data: FormValues) => save(data, true), [save])
@@ -137,8 +140,8 @@ export default function MovieReviewFormPage() {
           </h1>
           <div className="flex gap-2">
             <Button variant="cancel" size="pill" onClick={() => navigate('/movie/review')}>취소</Button>
-            <Button variant="action" size="pill" onClick={handleSubmit(onSubmit)} disabled={loading || !isDirty} title="저장 후 목록으로 (Ctrl+S: 저장 후 계속 편집)">
-              {loading ? '저장 중...' : '저장'}
+            <Button variant="action" size="pill" onClick={handleSubmit(onSubmit)} disabled={loading || uploading || !isDirty} title="저장 후 목록으로 (Ctrl+S: 저장 후 계속 편집)">
+              {loading ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
             </Button>
             <Button variant="init" size="pill" onClick={() => navigate('/movie/review')}>목록</Button>
           </div>

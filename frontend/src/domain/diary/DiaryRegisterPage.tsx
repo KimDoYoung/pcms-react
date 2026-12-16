@@ -11,6 +11,7 @@ import { Button } from '@/shared/components/ui/button'
 import AttachmentUploader from '@/shared/components/AttachmentUploader'
 import DiarySummaryList from '@/domain/diary/components/DiarySummaryList'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 
 interface DiaryApiResponse {
   id: number
@@ -23,6 +24,7 @@ function DiaryRegisterPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = formatDate(new Date(), false)
   const diaryDate = searchParams.get('date') ?? today
@@ -145,6 +147,7 @@ function DiaryRegisterPage() {
 
   const handleSubmit = useCallback(async (silent = false) => {
     if (!title.trim() || isSubmitting.current) return
+    if (blockIfUploading()) return
     isSubmitting.current = true
 
     const diaryPayload = {
@@ -204,7 +207,7 @@ function DiaryRegisterPage() {
     } finally {
       isSubmitting.current = false
     }
-  }, [diaryId, diaryDate, title, content, deletedAttachmentIds, newFiles, queryClient, showMessage, getAutoSaveKey])
+  }, [diaryId, diaryDate, title, content, deletedAttachmentIds, newFiles, queryClient, showMessage, getAutoSaveKey, blockIfUploading])
 
   // 3. Navigation Blocking & Auto Save
   const blocker = useBlocker(
@@ -214,6 +217,11 @@ function DiaryRegisterPage() {
 
   useEffect(() => {
     if (blocker.state === 'blocked') {
+      // 이동하면서 자동 저장되므로, 업로드 중이면 이미지가 빠진 채 저장되지 않도록 이동을 취소한다.
+      if (blockIfUploading()) {
+        blocker.reset()
+        return
+      }
       const handleAutoSaveAndProceed = async () => {
         if (title.trim()) {
           const success = await handleSubmit(true)
@@ -236,7 +244,7 @@ function DiaryRegisterPage() {
       }
       handleAutoSaveAndProceed()
     }
-  }, [blocker, handleSubmit, title])
+  }, [blocker, handleSubmit, title, blockIfUploading])
 
   const handleRestore = () => {
     const draft = localStorage.getItem(getAutoSaveKey(diaryDate))
@@ -409,9 +417,9 @@ function DiaryRegisterPage() {
             size="pill" 
             className="flex-1 sm:flex-none px-8"
             onClick={() => handleSubmit()} 
-            disabled={!title.trim() || !isDirty || isSubmitting.current}
+            disabled={!title.trim() || !isDirty || isSubmitting.current || uploading}
           >
-            {isSubmitting.current ? '저장 중...' : '저장'}
+            {isSubmitting.current ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
           </Button>
           <Button variant="init" size="pill" onClick={() => navigate('/diary')} className="flex-1 sm:flex-none">
             일지찾기

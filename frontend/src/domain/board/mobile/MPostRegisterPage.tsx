@@ -15,6 +15,7 @@ import AttachmentUploader from '@/shared/components/AttachmentUploader'
 import { Input } from '@/shared/components/ui/input'
 import { Button } from '@/shared/components/ui/button'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 import { useAuthStore } from '@/shared/store/authStore'
 import { useMobileBack } from '@/mobile/useMobileBack'
 import { useLeaveGuard } from '@/mobile/useLeaveGuard'
@@ -43,6 +44,7 @@ function PostForm({ board, post }: { board: BoardDetailDto; post: PostDto | null
   const navigate = useNavigate()
   const goBack = useMobileBack(`/m/board/${board.id}`)
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const userNm = useAuthStore((s) => s.userNm)
   const savePost = useSavePost()
 
@@ -69,6 +71,7 @@ function PostForm({ board, post }: { board: BoardDetailDto; post: PostDto | null
   }
 
   function handleSave() {
+    if (blockIfUploading()) return
     if (!form.title.trim()) { showMessage('제목을 입력해 주세요.', 'warning'); return }
     if (!form.baseYmd) { showMessage('기준일을 입력해 주세요.', 'warning'); return }
     savePost.mutate(
@@ -163,8 +166,8 @@ function PostForm({ board, post }: { board: BoardDetailDto; post: PostDto | null
 
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t border-gray-100 flex gap-2">
         <Button variant="outline" className="h-11 flex-1" onClick={goBack}>취소</Button>
-        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={savePost.isPending}>
-          {savePost.isPending ? '저장 중...' : post ? '수정' : '저장'}
+        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={savePost.isPending || uploading}>
+          {savePost.isPending ? '저장 중...' : uploading ? '이미지 업로드 중...' : post ? '수정' : '저장'}
         </Button>
       </div>
 

@@ -13,6 +13,7 @@ import AttachmentUploader from '@/shared/components/AttachmentUploader'
 import { Input } from '@/shared/components/ui/input'
 import { Button } from '@/shared/components/ui/button'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 import { useMobileBack } from '@/mobile/useMobileBack'
 import { useLeaveGuard } from '@/mobile/useLeaveGuard'
 import MobileConfirm from '@/mobile/components/MobileConfirm'
@@ -36,6 +37,7 @@ function JangbiForm({ jangbi }: { jangbi: JangbiDto | null }) {
   const navigate = useNavigate()
   const goBack = useMobileBack('/m/jangbi')
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const saveJangbi = useSaveJangbi()
   const [initial] = useState({
     ymd: jangbi ? formatDate(jangbi.ymd, false) : formatDate(new Date(), false),
@@ -56,6 +58,7 @@ function JangbiForm({ jangbi }: { jangbi: JangbiDto | null }) {
   }
 
   function handleSave() {
+    if (blockIfUploading()) return
     if (!form.item.trim()) { showMessage('품목을 입력해 주세요.', 'warning'); return }
     if (!form.ymd) { showMessage('구입일을 입력해 주세요.', 'warning'); return }
     if (Number(form.cost) > MAX_COST) { showMessage('가격이 너무 큽니다.', 'warning'); return }
@@ -137,7 +140,7 @@ function JangbiForm({ jangbi }: { jangbi: JangbiDto | null }) {
       </div>
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t border-gray-100 flex gap-2">
         <Button variant="outline" className="h-11 flex-1" onClick={goBack}>취소</Button>
-        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveJangbi.isPending}>{saveJangbi.isPending ? '저장 중...' : jangbi ? '수정' : '저장'}</Button>
+        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveJangbi.isPending || uploading}>{saveJangbi.isPending ? '저장 중...' : uploading ? '이미지 업로드 중...' : jangbi ? '수정' : '저장'}</Button>
       </div>
       <MobileConfirm {...guard.confirm} />
     </main>

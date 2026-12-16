@@ -10,11 +10,13 @@ import { formatDate, formatYmd } from '@/lib/utils'
 import ContentEditor from '@/shared/components/editor/ContentEditor'
 import { DateRangeSetter } from '@/shared/components/DateRangeSetter'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 
 export default function JangbiRegisterPage() {
   const navigate = useNavigate()
   const today = formatDate(new Date(), false)
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
 
   const [form, setForm] = useState({
     ymd: today,
@@ -33,6 +35,7 @@ export default function JangbiRegisterPage() {
   }
 
   async function handleSubmit() {
+    if (blockIfUploading()) return
     if (!form.ymd) { showMessage('구입일을 입력하세요.', 'error'); return }
     if (!form.item.trim()) { showMessage('품목을 입력하세요.', 'error'); return }
 
@@ -220,8 +223,8 @@ export default function JangbiRegisterPage() {
         {/* 버튼 */}
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" onClick={() => navigate('/jangbi')}>취소</Button>
-          <Button onClick={handleSubmit} disabled={saving || !form.item.trim()}>
-            {saving ? '저장 중...' : '저장'}
+          <Button onClick={handleSubmit} disabled={saving || uploading || !form.item.trim()}>
+            {saving ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
           </Button>
         </div>
       </main>

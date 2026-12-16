@@ -27,6 +27,7 @@ import AttachmentUploader from '@/shared/components/AttachmentUploader'
 import { formatYmd } from '@/lib/utils'
 import type { AttachmentDto, BoardDto, PostDto } from '@/domain/board/types/board'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 
 export default function PostEditPage() {
   const { id } = useTabParams<{ id: string }>()
@@ -34,6 +35,7 @@ export default function PostEditPage() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
 
   // backPath: /posts 이외의 화면(예: 통합검색 /boards/search?...)에서 들어온 경우 돌아갈 전체 경로
   const locationState = location.state as { boardId?: number; backSearch?: string; backPath?: string } | null
@@ -102,6 +104,7 @@ export default function PostEditPage() {
   const isMarkdown = board?.contentType === 'markdown'
 
   async function handleSubmit(stay = false) {
+    if (blockIfUploading()) return
     if (!form.title.trim()) { showMessage('제목을 입력하세요.', 'error'); return }
     if (!post || !boardId) return
 
@@ -175,8 +178,8 @@ export default function PostEditPage() {
             <Button variant="cancel" size="pill" onClick={() => navigate(`/posts/${id}`, { state: { boardId, backSearch, backPath } })}>
               <ArrowLeft className="w-4 h-4 mr-1" /> 목록으로
             </Button>
-            <Button variant="action" size="pill" onClick={() => handleSubmit(false)} disabled={saving || !form.title.trim()}>
-              {saving ? '저장 중...' : '저장'}
+            <Button variant="action" size="pill" onClick={() => handleSubmit(false)} disabled={saving || uploading || !form.title.trim()}>
+              {saving ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
             </Button>
           </div>
         </div>
@@ -269,7 +272,7 @@ export default function PostEditPage() {
           onCancel={() => navigate(`/posts/${id}`, { state: { boardId, backSearch, backPath } })}
           onSave={() => handleSubmit(false)}
           saving={saving}
-          saveDisabled={!form.title.trim()}
+          saveDisabled={uploading || !form.title.trim()}
         />
       </main>
     </div>

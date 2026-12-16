@@ -27,6 +27,7 @@ import { useAuthStore } from '@/shared/store/authStore'
 import { formatDate, formatYmd } from '@/lib/utils'
 import type { BoardDto } from '@/domain/board/types/board'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 
 export default function PostRegisterPage() {
   const navigate = useNavigate()
@@ -38,6 +39,7 @@ export default function PostRegisterPage() {
   const today = formatDate(new Date(), false)
   const { userNm } = useAuthStore()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
 
   const tabReturnPath = useTabReturnPath(boardId ? `/posts?boardId=${boardId}` : '/posts')
   const listPath = backSearch
@@ -73,6 +75,7 @@ export default function PostRegisterPage() {
   const isMarkdown = board?.contentType === 'markdown'
 
   async function handleSubmit(stay = false) {
+    if (blockIfUploading()) return
     if (!form.title.trim()) { showMessage('제목을 입력하세요.', 'error'); return }
     if (!form.baseYmd) { showMessage('기준일을 입력하세요.', 'error'); return }
     if (!boardId) return
@@ -133,8 +136,8 @@ export default function PostRegisterPage() {
               />
               공개 (URL로 누구나 조회 가능)
             </label>
-            <Button onClick={() => handleSubmit(false)} disabled={saving || !form.title.trim()}>
-              {saving ? '저장 중...' : '저장'}
+            <Button onClick={() => handleSubmit(false)} disabled={saving || uploading || !form.title.trim()}>
+              {saving ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
             </Button>
           </div>
         </div>
@@ -230,7 +233,7 @@ export default function PostRegisterPage() {
           onCancel={() => navigate(listPath)}
           onSave={() => handleSubmit(false)}
           saving={saving}
-          saveDisabled={!form.title.trim()}
+          saveDisabled={uploading || !form.title.trim()}
         />
       </main>
     </div>

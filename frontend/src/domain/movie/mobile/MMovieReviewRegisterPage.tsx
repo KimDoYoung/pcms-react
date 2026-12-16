@@ -15,6 +15,7 @@ import { CountrySelectPanel } from '@/shared/components/CountrySelectPanel'
 import { Input } from '@/shared/components/ui/input'
 import { Button } from '@/shared/components/ui/button'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 import { useMobileBack } from '@/mobile/useMobileBack'
 import { useLeaveGuard } from '@/mobile/useLeaveGuard'
 import MobileConfirm from '@/mobile/components/MobileConfirm'
@@ -35,6 +36,7 @@ function MovieReviewForm({ review }: { review: MovieReviewDto | null }) {
   const navigate = useNavigate()
   const goBack = useMobileBack('/m/movie-review')
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const saveReview = useSaveMovieReview()
   const [countryOpen, setCountryOpen] = useState(false)
   const [initial] = useState(() => ({
@@ -54,6 +56,7 @@ function MovieReviewForm({ review }: { review: MovieReviewDto | null }) {
   }
 
   function handleSave() {
+    if (blockIfUploading()) return
     if (!form.title.trim()) { showMessage('영화 제목을 입력해 주세요.', 'warning'); return }
     if (!form.ymd) { showMessage('관람일을 입력해 주세요.', 'warning'); return }
     if (form.year && form.year.length !== 4) { showMessage('제작년도는 4자리로 입력해 주세요.', 'warning'); return }
@@ -111,7 +114,7 @@ function MovieReviewForm({ review }: { review: MovieReviewDto | null }) {
       <ContentEditor value={form.content} onChange={(html) => set('content', html)} minHeight="35dvh" placeholder="영화에 대한 감상" />
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t border-gray-100 flex gap-2">
         <Button variant="outline" className="h-11 flex-1" onClick={goBack}>취소</Button>
-        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveReview.isPending}>{saveReview.isPending ? '저장 중...' : review ? '수정' : '저장'}</Button>
+        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveReview.isPending || uploading}>{saveReview.isPending ? '저장 중...' : uploading ? '이미지 업로드 중...' : review ? '수정' : '저장'}</Button>
       </div>
       <MobileConfirm {...guard.confirm} />
     </main>
