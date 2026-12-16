@@ -13,10 +13,23 @@ import {
   Presentation,
 } from 'lucide-react'
 import { getApiFullBaseUrl } from '@/lib/apiClient'
+import { getPreviewKind } from '@/lib/previewKind'
 import type { ApNode } from '../types/apnode'
 
 export function isImage(node: ApNode): boolean {
   return !!node.contentType?.startsWith('image/') || !!node.name.match(/\.(jpg|jpeg|png|gif|webp|svg)$/i)
+}
+
+/**
+ * 브라우저가 직접 못 보여줘 AView(문서를 PDF 등으로 바꿔 보여주는 외부 뷰어)로 열 파일인지.
+ * hwp/hwpx는 AView에서도 웨일 브라우저에서만 보여서 넣지 않는다.
+ */
+export function needsAView(node: ApNode): boolean {
+  return /\.(docx?|rtf|xlsx?|pptx?|odt|ods|odp|tiff?)$/i.test(node.originalName ?? node.name)
+}
+
+export function isPdf(node: ApNode): boolean {
+  return getPreviewKind(node.originalName ?? node.name, node.contentType) === 'pdf'
 }
 
 export function canView(node: ApNode): boolean {
