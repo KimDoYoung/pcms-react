@@ -4,14 +4,14 @@
  * 목적: 모바일 달력의 날짜 한 칸. 화면 크기에 따라 CSS만으로 모양이 바뀐다.
  *       - 핸드폰: 날짜 + 점(일지·일정·습관) + 공휴일 이름
  *       - 탭(tablet variant, index.css): 데스크톱 달력처럼 절기·공휴일·일정·습관·일지 제목까지 칸 안에 표시
- *       칸을 누르면 그 날을 고르고, 탭에서 개인 일정(S)을 누르면 바로 수정할 수 있다.
+ *       칸을 한 번 누르면 그 날을 고르고 두 번 누르면 일지로 가며(판정은 부모가 한다), 탭에서 개인 일정(S)을 누르면 바로 수정할 수 있다.
  * 사용법:
- *   <MCalendarDayCell day={day} diary={diary} selected={day.ymd === selectedYmd} onSelect={...} onEditEvent={...} />
+ *   <MCalendarDayCell day={day} diary={diary} selected={day.ymd === selectedYmd} onTap={(time) => ...} onEditEvent={...} />
  * props:
  *   - day: CalendarDay - 날짜와 그 날의 공휴일·절기·일정·습관기록
  *   - diary?: DiaryListDto - 그 날의 일지 (없으면 표시 안 함)
  *   - selected: boolean - 고른 날인지
- *   - onSelect: () => void - 칸을 눌렀을 때
+ *   - onTap: (time: number) => void - 칸을 눌렀을 때. time은 누른 시각(ms, event.timeStamp)
  *   - onEditEvent: (event: CalendarEvent) => void - 수정할 수 있는 일정을 눌렀을 때 (탭)
  */
 import { NotebookPen } from 'lucide-react'
@@ -25,11 +25,11 @@ interface Props {
   day: CalendarDay
   diary?: DiaryListDto
   selected: boolean
-  onSelect: () => void
+  onTap: (time: number) => void
   onEditEvent: (event: CalendarEvent) => void
 }
 
-export default function MCalendarDayCell({ day, diary, selected, onSelect, onEditEvent }: Props) {
+export default function MCalendarDayCell({ day, diary, selected, onTap, onEditEvent }: Props) {
   const red = day.isSunday || day.isHoliday
   const dots = [...day.events, ...day.dailyLogs].map((e) => getEventColor(e.color).dot).slice(0, 3)
 
@@ -43,7 +43,7 @@ export default function MCalendarDayCell({ day, diary, selected, onSelect, onEdi
       )}
     >
       {/* 칸 안의 일정도 누를 수 있어야 해서(버튼 안에 버튼 불가) 칸 전체를 덮는 버튼을 뒤에 깐다. */}
-      <button type="button" onClick={onSelect} aria-label={formatDate(day.ymd)} aria-pressed={selected} className="absolute inset-0 rounded-[inherit]" />
+      <button type="button" onClick={(e) => onTap(e.timeStamp)} aria-label={formatDate(day.ymd)} aria-pressed={selected} className="absolute inset-0 rounded-[inherit] touch-manipulation" />
 
       <div className={cn('relative pointer-events-none flex flex-col items-center gap-0.5 pt-1 tablet:items-stretch tablet:gap-1 tablet:p-1', !day.isThisMonth && 'opacity-35')}>
         <div className="flex items-center gap-1 min-w-0">
@@ -73,7 +73,7 @@ export default function MCalendarDayCell({ day, diary, selected, onSelect, onEdi
           {day.events.map((e) => {
             const c = getEventColor(e.color)
             const className = cn('rounded border px-1.5 py-1 text-left font-medium', c.bg, c.text, c.border)
-            const text = <span className="line-clamp-2 break-words">{e.content}</span>
+            const text = <span className="line-clamp-2 tablet-wide:line-clamp-none break-words">{e.content}</span>
             return isEditableEvent(e) ? (
               <button key={e.id} type="button" onClick={() => onEditEvent(e)} className={cn(className, 'pointer-events-auto active:opacity-70')}>{text}</button>
             ) : (
