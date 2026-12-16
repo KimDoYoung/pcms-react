@@ -94,6 +94,7 @@ export default function MApNodeActionSheet({ node: initialNode, onClose, onRenam
         setNode(updated)
         queryClient.invalidateQueries({ queryKey: ['apnode-children'] })
         queryClient.invalidateQueries({ queryKey: ['apnode-roots'] })
+        queryClient.invalidateQueries({ queryKey: ['apnode-search'] })
         // 링크 복사는 사용자 탭 직후에만 허용되는 브라우저가 많아, 공개 전환 후에는 '공개 링크 복사'를 한 번 더 누르게 한다.
         showMessage(next ? '공개 링크를 만들었습니다. 링크를 복사하거나 공유하세요.' : '비공개로 바꿨습니다. 기존 링크는 막힙니다.', 'success')
       } catch {

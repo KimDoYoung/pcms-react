@@ -67,8 +67,8 @@ public class ApNodeServiceImpl implements ApNodeService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ApNodeDto> searchNodes(String keyword) {
-        return apNodeMapper.searchByName(keyword).stream()
+    public List<ApNodeDto> searchNodes(String keyword, String folderId) {
+        return apNodeMapper.searchByName(keyword, folderId).stream()
                 .map(node -> {
                     ApNodeDto dto = resolveNodeDto(node);
                     List<ApNode> ancestors = apNodeMapper.selectAncestors(node.getId());
