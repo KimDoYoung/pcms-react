@@ -191,15 +191,15 @@ CREATE TABLE ap_node (
 
     -- 제약 조건
     CONSTRAINT fk_node_parent FOREIGN KEY (parent_id) REFERENCES ap_node(id) ON DELETE RESTRICT,
-    CONSTRAINT chk_depth CHECK (depth >= 0 AND depth <= 20),
-    -- 동일 부모 내 이름 중복 방지 (삭제되지 않은 노드들 중에서만)
-    CONSTRAINT uk_parent_name UNIQUE (parent_id, name, is_deleted)
+    CONSTRAINT chk_depth CHECK (depth >= 0 AND depth <= 20)
 );
 
 -- 인덱스
 CREATE INDEX idx_ap_node_parent ON ap_node(parent_id);
 CREATE INDEX idx_ap_node_type_deleted ON ap_node(node_type, is_deleted);
 CREATE INDEX idx_ap_node_public ON ap_node(is_public, share_key);
+-- 동일 부모 내 이름 중복 방지 (삭제되지 않은 노드들 중에서만)
+CREATE UNIQUE INDEX uk_ap_node_live_name ON ap_node(parent_id, name) WHERE is_deleted = FALSE;
 
 -- 코멘트
 COMMENT ON TABLE ap_node IS '파일/디렉토리 트리 노드';
