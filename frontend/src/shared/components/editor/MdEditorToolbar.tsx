@@ -37,6 +37,8 @@ import {
   FileText, Layout, Copy, Download, Upload, FileCode, WrapText,
 } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
+import { uploadEditorImage, IMAGE_UPLOAD_ERROR_MESSAGE } from '@/shared/components/editor/editorImageUpload'
+import { useMessage } from '@/shared/hooks/useMessage'
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS } from '@/shared/components/editor/editorColors'
 import type { AssetType } from '@/domain/asset/types/asset'
 import type { MdTextareaHandle } from '@/shared/components/editor/MdTextarea'
@@ -136,6 +138,7 @@ export default function MdEditorToolbar({
   editorRef, previewOpen, setPreviewOpen, onOpenMedia,
   onOpenAssetPicker, value, onImportContent,
 }: Props) {
+  const { showMessage } = useMessage()
   const [showHeadings, setShowHeadings] = useState(false)
   const [showColors, setShowColors] = useState(false)
   const [showBgColors, setShowBgColors] = useState(false)
@@ -149,14 +152,10 @@ export default function MdEditorToolbar({
   async function handleImageFile(file: File) {
     setUploading(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const res = await apiClient.post<{ url: string }>('/files/editor-image', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      editorRef.current?.insertText(`![image](${res.url})\n`, 0, 0)
+      const url = await uploadEditorImage(file)
+      editorRef.current?.insertText(`![image](${url})\n`, 0, 0)
     } catch {
-      alert('이미지 업로드 중 오류가 발생했습니다.')
+      showMessage(IMAGE_UPLOAD_ERROR_MESSAGE, 'error')
     } finally {
       setUploading(false)
     }

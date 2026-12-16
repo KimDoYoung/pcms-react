@@ -18,6 +18,7 @@ import { Input } from '@/shared/components/ui/input'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 import { useMobileBack } from '@/mobile/useMobileBack'
 import { useTodayYmd } from '@/shared/hooks/useTodayYmd'
 import { addYmd, formatDate, formatYmd } from '@/lib/utils'
@@ -39,6 +40,7 @@ function readDraft(ymd: string): Draft | null {
 function DiaryForm({ ymd, diary }: { ymd: string; diary: DiaryDto | null }) {
   const navigate = useNavigate()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
   const saveDiary = useSaveDiary()
   const goBack = useMobileBack('/m/diary')
 
@@ -84,6 +86,7 @@ function DiaryForm({ ymd, diary }: { ymd: string; diary: DiaryDto | null }) {
   }
 
   function handleSave() {
+    if (blockIfUploading()) return
     if (!title.trim()) {
       showMessage('제목을 입력해 주세요.', 'warning')
       return
@@ -138,8 +141,8 @@ function DiaryForm({ ymd, diary }: { ymd: string; diary: DiaryDto | null }) {
       {/* 하단 탭바 위에 붙는 저장 버튼 */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t border-gray-100 flex gap-2">
         <Button variant="outline" className="h-11 flex-1" onClick={goBack}>취소</Button>
-        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveDiary.isPending}>
-          {saveDiary.isPending ? '저장 중...' : diary ? '수정' : '저장'}
+        <Button className="h-11 flex-[2]" onClick={handleSave} disabled={saveDiary.isPending || uploading}>
+          {saveDiary.isPending ? '저장 중...' : uploading ? '이미지 업로드 중...' : diary ? '수정' : '저장'}
         </Button>
       </div>
 

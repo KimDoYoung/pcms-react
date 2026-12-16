@@ -17,6 +17,7 @@
  * 화면 경계에 가까우면 메뉴 위치가 자동 보정된다.
  *
  * 이미지: Ctrl+V 붙여넣기와 툴바 이미지 삽입 모두 /files/editor-image로 업로드한 뒤 URL만 본문에 넣는다.
+ * 업로드 중에는 에디터 아래에 진행 문구를, 실패하면 메시지를 띄운다. 저장 화면은 useEditorUploadGuard로 업로드 중 저장을 막아야 한다.
  * (그 외 경로로 들어온 base64 이미지는 백엔드 저장 시 processEditorImages가 파일로 분리한다.)
  *
  * 날짜/카테고리 전환처럼 외부에서 내용을 통째로 바꿔야 할 때는
@@ -42,7 +43,8 @@ import TipTapMenuBar, { type TipTapMenuBarHandle } from '@/shared/components/edi
 import EditorContextMenu, { type EditorContextMenuEntry } from '@/shared/components/editor/EditorContextMenu'
 import ColorSwatchRow from '@/shared/components/editor/ColorSwatchRow'
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS } from '@/shared/components/editor/editorColors'
-import { uploadEditorImage } from '@/shared/components/editor/editorImageUpload'
+import { uploadEditorImage, IMAGE_UPLOAD_ERROR_MESSAGE } from '@/shared/components/editor/editorImageUpload'
+import { useMessage } from '@/shared/hooks/useMessage'
 
 interface Props {
   value: string
@@ -71,11 +73,29 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
   const menuBarRef = useRef<TipTapMenuBarHandle>(null)
   const initialValueRef = useRef(value)
   const onSaveRef = useRef(onSave)
+  const { showMessage } = useMessage()
+  const [uploadingCount, setUploadingCount] = useState(0)
   const [menuPos, setMenuPos] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false })
 
   useEffect(() => {
     onSaveRef.current = onSave
   }, [onSave])
+
+  async function insertImageFile(file: File) {
+    setUploadingCount((n) => n + 1)
+    try {
+      const url = await uploadEditorImage(file)
+      const current = editorRef.current
+      // 업로드 중 화면을 떠났거나 key가 바뀌어 에디터가 사라진 경우
+      if (!current || current.isDestroyed) return
+      current.chain().focus().setImage({ src: url }).run()
+    } catch (err) {
+      console.error('[ContentEditor] image upload failed:', err)
+      showMessage(IMAGE_UPLOAD_ERROR_MESSAGE, 'error')
+    } finally {
+      setUploadingCount((n) => n - 1)
+    }
+  }
 
   const editor = useEditor({
     extensions: [
@@ -131,14 +151,7 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
             event.preventDefault()
             const file = item.getAsFile()
             if (!file) continue
-            console.log('[ContentEditor] image paste detected:', file.name, file.type, file.size)
-            uploadEditorImage(file)
-              .then((url) => {
-                editorRef.current?.chain().focus().setImage({ src: url }).run()
-              })
-              .catch((err) => {
-                console.error('[ContentEditor] image upload failed:', err)
-              })
+            insertImageFile(file)
             return true
           }
         }
@@ -244,8 +257,11 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden bg-white" onContextMenu={handleContextMenu}>
-      <TipTapMenuBar ref={menuBarRef} editor={editor} headingLevels={headingLevels} />
+      <TipTapMenuBar ref={menuBarRef} editor={editor} headingLevels={headingLevels} onInsertImage={insertImageFile} />
       <EditorContent editor={editor} />
+      {uploadingCount > 0 && (
+        <p role="status" className="px-4 py-2 text-sm text-blue-600 bg-blue-50 border-t border-blue-100">이미지 업로드 중...</p>
+      )}
       <EditorContextMenu x={menuPos.x} y={menuPos.y} visible={menuPos.visible} items={contextMenuItems} />
     </div>
   )

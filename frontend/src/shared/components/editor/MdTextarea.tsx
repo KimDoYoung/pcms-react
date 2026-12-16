@@ -29,12 +29,13 @@
  *         Tab(들여쓰기+2칸) / Shift+Tab(내어쓰기) / Enter/Shift+Enter(목록 자동이어쓰기)
  */
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
-import { apiClient } from '@/lib/apiClient';
 import { formatDate } from '@/lib/utils';
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS, getNextColor } from '@/shared/components/editor/editorColors';
 import EditorContextMenu, { type EditorContextMenuEntry } from '@/shared/components/editor/EditorContextMenu';
 import ColorSwatchRow from '@/shared/components/editor/ColorSwatchRow';
 import HanjaSearchModal from '@/shared/components/editor/HanjaSearchModal';
+import { uploadEditorImage, IMAGE_UPLOAD_ERROR_MESSAGE } from '@/shared/components/editor/editorImageUpload';
+import { useMessage } from '@/shared/hooks/useMessage';
 import type { AssetType } from '@/domain/asset/types/asset';
 import { measureLineTops } from '@/lib/textareaLinePositions';
 
@@ -64,6 +65,7 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
     { value, onChange, onSave, onOpenMedia, onOpenAssetPicker, textareaRef: externalRef },
     ref,
 ) {
+    const { showMessage } = useMessage();
     const [form, setForm] = useState({ content: value });
     const [menuPos, setMenuPos] = useState<MenuPosition>({ x: 0, y: 0, visible: false });
     const [hanjaOpen, setHanjaOpen] = useState(false);
@@ -156,18 +158,13 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
         onChange(newContent);
 
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-            const res = await apiClient.post<{ url: string } | string>('/files/editor-image', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            const actualUrl = typeof res === 'string' ? res : (res?.url ?? 'undefined_url_returned');
+            const actualUrl = await uploadEditorImage(file);
             const markdownImage = `![image](${actualUrl})\n`;
             const finalContent = newContent.replace(loadingText, markdownImage);
             setForm({ content: finalContent });
             onChange(finalContent);
         } catch {
-            alert('이미지 업로드 중 오류가 발생했습니다.');
+            showMessage(IMAGE_UPLOAD_ERROR_MESSAGE, 'error');
             const revertedContent = newContent.replace(loadingText, '');
             setForm({ content: revertedContent });
             onChange(revertedContent);

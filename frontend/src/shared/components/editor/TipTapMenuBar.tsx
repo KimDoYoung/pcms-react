@@ -2,15 +2,16 @@
  * ContentEditor 전용 TipTap 툴바.
  *
  * 사용법:
- *   <TipTapMenuBar ref={menuBarRef} editor={editor} headingLevels={[1,2,3]} />
+ *   <TipTapMenuBar ref={menuBarRef} editor={editor} headingLevels={[1,2,3]} onInsertImage={insertImageFile} />
  *   ContentEditor.tsx 안에서만 사용된다 (독립 사용 비권장, editor 인스턴스에 강하게 결합).
  *   ref로 넘긴 TipTapMenuBarHandle을 통해 ContentEditor의 우클릭 컨텍스트 메뉴에서
  *   이모지/미디어/이미지삽입/한자 팝업을 동일하게 열 수 있다.
- *   이미지삽입은 파일을 서버에 업로드하고 반환된 URL을 본문에 넣는다 (base64 미사용).
+ *   이미지삽입은 파일 선택까지만 맡고, 업로드와 본문 삽입은 onInsertImage(ContentEditor)가 처리한다.
  *
  * props:
  *   - editor : useEditor()로 생성된 TipTap 에디터 인스턴스
  *   - headingLevels : 노출할 헤딩 레벨 목록 (기본 [1,2,3])
+ *   - onInsertImage : 이미지 파일을 골랐을 때 호출되는 콜백
  *
  * 단축키: Ctrl+1(이모지, Ctrl+'+' 5회 크기로 확대 삽입 후 이어지는 글자는 기본 크기) / Ctrl+2(특수문자) / Ctrl+3(상용구) / Ctrl+4(템플릿)
  *         Ctrl+5(이미지 삽입) / Ctrl+.(글자색 순환) / Ctrl+/(배경색 순환)
@@ -32,7 +33,6 @@ import MediaSelectorModal, { type MediaSelectPayload } from '@/shared/components
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS, getNextColor } from '@/shared/components/editor/editorColors'
 import { FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_DEFAULT, FONT_SIZE_STEP, EMOJI_FONT_SIZE } from '@/shared/components/editor/editorFontSize'
 import { formatDate, isElementVisible } from '@/lib/utils'
-import { uploadEditorImage } from '@/shared/components/editor/editorImageUpload'
 import type { AssetType } from '@/domain/asset/types/asset'
 import {
   Popover,
@@ -68,6 +68,7 @@ const BG_COLORS = [
 interface TipTapMenuBarProps {
   editor: ReturnType<typeof useEditor>
   headingLevels?: (1 | 2 | 3)[]
+  onInsertImage: (file: File) => void
 }
 
 interface AssetPopupState {
@@ -82,7 +83,7 @@ export interface TipTapMenuBarHandle {
   openHanja: () => void
 }
 
-const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(function TipTapMenuBar({ editor, headingLevels = [1, 2, 3] }, ref) {
+const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(function TipTapMenuBar({ editor, headingLevels = [1, 2, 3], onInsertImage }, ref) {
   const [showColors, setShowColors] = useState(false)
   const [showBgColors, setShowBgColors] = useState(false)
   const [assetPopup, setAssetPopup] = useState<AssetPopupState | null>(null)
@@ -246,17 +247,6 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
   function removeLink() {
     editor?.chain().focus().extendMarkRange('link').unsetLink().run()
     setShowLinkPopover(false)
-  }
-
-  function insertImageFile(file: File) {
-    uploadEditorImage(file)
-      .then((src) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(editor?.chain().focus() as any).setImage({ src }).run()
-      })
-      .catch((err) => {
-        console.error('[TipTapMenuBar] image upload failed:', err)
-      })
   }
 
   const btn = (content: ReactNode, action: () => boolean, active?: boolean, title?: string, key?: string | number) => (
@@ -516,7 +506,7 @@ const TipTapMenuBar = forwardRef<TipTapMenuBarHandle, TipTapMenuBarProps>(functi
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]
-          if (file) insertImageFile(file)
+          if (file) onInsertImage(file)
           e.target.value = ''
         }}
       />

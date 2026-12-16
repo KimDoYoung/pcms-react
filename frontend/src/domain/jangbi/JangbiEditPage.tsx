@@ -15,12 +15,14 @@ import ContentEditor from '@/shared/components/editor/ContentEditor'
 import AttachmentUploader from '@/shared/components/AttachmentUploader'
 import type { AttachmentDto, JangbiDto } from '@/domain/jangbi/types/jangbi'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useEditorUploadGuard } from '@/shared/hooks/useEditorUploadGuard'
 
 export default function JangbiEditPage() {
   const { id } = useTabParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showMessage } = useMessage()
+  const { uploading, blockIfUploading } = useEditorUploadGuard()
 
   const { data: jangbi, isLoading } = useQuery<JangbiDto>({
     queryKey: ['jangbi', id],
@@ -68,6 +70,7 @@ export default function JangbiEditPage() {
   }
 
   const handleSubmit = useCallback(async () => {
+    if (blockIfUploading()) return
     if (!form.ymd) { showMessage('구입일을 입력하세요.', 'error'); return }
     if (!form.item.trim()) { showMessage('품목을 입력하세요.', 'error'); return }
     if (!jangbi) return
@@ -99,7 +102,7 @@ export default function JangbiEditPage() {
     } finally {
       setSaving(false)
     }
-  }, [form, jangbi, deletedIds, newFiles, id, navigate, queryClient, showMessage])
+  }, [form, jangbi, deletedIds, newFiles, id, navigate, queryClient, showMessage, blockIfUploading])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -143,9 +146,9 @@ export default function JangbiEditPage() {
             <Button variant="cancel" onClick={() => navigate('/jangbi')}>
               <List /> 목록으로
             </Button>
-            <Button variant="action" onClick={handleSubmit} disabled={saving || !form.item.trim()}>
+            <Button variant="action" onClick={handleSubmit} disabled={saving || uploading || !form.item.trim()}>
               <Save />
-              {saving ? '저장 중...' : '저장'}
+              {saving ? '저장 중...' : uploading ? '이미지 업로드 중...' : '저장'}
             </Button>
           </div>
         </div>
@@ -271,7 +274,7 @@ export default function JangbiEditPage() {
           onCancel={() => navigate(`/jangbi/${id}`)}
           onSave={handleSubmit}
           saving={saving}
-          saveDisabled={!form.item.trim()}
+          saveDisabled={uploading || !form.item.trim()}
         />
       </main>
     </div>
