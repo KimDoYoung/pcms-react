@@ -5,6 +5,8 @@
  *       휴대폰으로 찍은 사진/캡처를 바로 올리고, 폴더를 오가며 파일을 보고 관리한다.
  *       - 폴더 이동: 폴더를 누르면 /m/files/:folderId 로 이동 (휴대폰 뒤로가기로 상위로)
  *       - 미리보기: 파일을 누르면 전체화면 MApNodeViewer (?view=id, 뒤로가기로 닫힘)
+ *       - 문서 보기: Word·Excel·PowerPoint 등 브라우저가 못 여는 파일은 누르면 AView 새 탭으로 연다
+ *       - PDF: 휴대폰 브라우저는 화면 안에 끼운 PDF를 못 그려 '열기' 버튼만 보여주므로, 누르면 바로 새 탭으로 연다
  *       - 올리기: + 버튼 → 사진 찍기 / 사진·파일 고르기 / 새 폴더
  *       - 동작: ⋯ 버튼 → 이름 바꾸기, 옮기기, 삭제, 다른 앱으로 보내기, 다운로드, 공개 링크
  *       데이터 조회/변경은 데스크톱과 같은 useApNodeData, useApNodeMutations를 쓴다.
@@ -16,8 +18,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Camera, ChevronRight, FolderPlus, Images, LayoutGrid, List, MoreVertical, Plus } from 'lucide-react'
 import { useApNodeData } from '@/domain/apnode/hooks/useApNodeData'
 import { useApNodeMutations } from '@/domain/apnode/hooks/useApNodeMutations'
-import { uploadApNodeFile } from '@/domain/apnode/api/apNodeApi'
-import { getNodeIcon, getNodeThumbSrc } from '@/domain/apnode/utils/apNodeUtils'
+import { openApNodeInAView, uploadApNodeFile } from '@/domain/apnode/api/apNodeApi'
+import { getNodeIcon, getNodeThumbSrc, isPdf, needsAView } from '@/domain/apnode/utils/apNodeUtils'
 import { getApNodeViewMode, mApNodePath, setApNodeViewMode, setLastUploadFolderId, type MApNodeViewMode } from '@/domain/apnode/mobile/mApNodePrefs'
 import MApNodeActionSheet from '@/domain/apnode/mobile/MApNodeActionSheet'
 import MApNodeFolderPicker from '@/domain/apnode/mobile/MApNodeFolderPicker'
@@ -98,9 +100,19 @@ export default function MApNodePage() {
     }
   }, [navigate, setSearchParams])
 
+  async function openInNewTab(node: ApNode) {
+    try {
+      if (needsAView(node)) await openApNodeInAView(node.id)
+      else if (!window.open(node.fileUrl, '_blank')) throw new Error('popup blocked')
+    } catch {
+      showMessage('문서를 열지 못했습니다. 팝업이 차단되어 있는지 확인해 주세요.', 'error')
+    }
+  }
+
   function handleItemClick(node: ApNode) {
     if (node.nodeType === 'D') navigate(mApNodePath(node.id))
     else if (node.nodeType === 'L' && !node.fileUrl && node.linkTargetId) navigate(mApNodePath(node.linkTargetId))
+    else if (isViewable(node) && node.fileUrl && (isPdf(node) || needsAView(node))) openInNewTab(node)
     else if (isViewable(node)) openViewer(node.id)
   }
 
@@ -300,6 +312,7 @@ export default function MApNodePage() {
           onChange={(id) => setSearchParams({ view: id }, { replace: true })}
           onClose={closeViewer}
           onMore={setActionNode}
+          onOpenInNewTab={openInNewTab}
         />
       )}
     </main>

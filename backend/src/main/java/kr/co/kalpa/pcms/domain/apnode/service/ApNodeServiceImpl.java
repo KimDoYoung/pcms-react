@@ -407,7 +407,7 @@ public class ApNodeServiceImpl implements ApNodeService {
         Path sourcePath = Paths.get(apnodeBaseDir, info.getSavedPath());
 
         String tempDirStr = fileProperties.getTempDir();
-        Path targetDir = Paths.get(tempDirStr, "aview");
+        Path targetDir = Paths.get(tempDirStr, AviewTempCleaner.AVIEW_DIR);
         try {
             Files.createDirectories(targetDir);
             String ext = getExtension(info.getOriginalName());

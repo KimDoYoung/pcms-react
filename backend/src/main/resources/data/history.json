@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.4.8",
+    "date": "2026-12-16",
+    "revisions": [
+      "모바일 파일관리: Word·Excel·PowerPoint 파일을 누르면 AView로 바로 보기",
+      "모바일 파일관리: PDF를 누르면 중간 화면 없이 새 탭에서 바로 열기",
+      "docx·pptx·xlsx가 텍스트로 잘못 판별되어 미리보기가 깨지던 문제 수정",
+      "AView 보기용 임시 파일(temp/aview)을 24시간 뒤 자동 삭제"
+    ]
+  },
+  {
     "version": "0.4.7",
     "date": "2026-12-16",
     "revisions": [
