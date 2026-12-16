@@ -18,3 +18,8 @@ export type EventColorName = typeof EVENT_COLORS[number]['name']
 export const COLOR_MAP = Object.fromEntries(EVENT_COLORS.map(c => [c.name, c])) as Record<string, typeof EVENT_COLORS[number]>
 
 export const DEFAULT_COLOR: EventColorName = 'blue'
+
+/** 색 이름이 없거나 색상표에 없으면 기본색을 돌려준다. */
+export function getEventColor(name?: string) {
+  return COLOR_MAP[name ?? DEFAULT_COLOR] ?? COLOR_MAP[DEFAULT_COLOR]
+}
