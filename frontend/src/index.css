@@ -6,6 +6,10 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* 모바일 화면(/m)에서 탭 크기 구분. 가로로 눕힌 핸드폰(폭은 넓지만 높이가 낮음)이 걸리지 않게 높이도 본다. */
+@custom-variant tablet (@media (min-width: 600px) and (min-height: 480px));
+@custom-variant tablet-wide (@media (min-width: 900px) and (min-height: 480px) and (orientation: landscape));
+
 @theme inline {
 
     --radius-sm: calc(var(--radius) - 4px);

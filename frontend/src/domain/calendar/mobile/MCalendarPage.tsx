@@ -2,32 +2,32 @@
  * MCalendarPage
  *
  * 목적: 모바일 달력(/m/calendar?d=yyyyMMdd). 위쪽은 한 달 칸(좌우로 밀어 달 이동), 아래쪽은 고른 날의 내용.
- *       칸에는 날짜와 점(일정·습관·일지)만 보이고, 날짜를 누르면 아래에 공휴일·절기·일정·습관기록·일지가 펼쳐진다.
+ *       날짜를 누르면 그 날의 공휴일·절기·일정·습관기록·일지가 펼쳐진다.
+ *       - 핸드폰: 칸에는 날짜와 점(일정·습관·일지)만 보인다
+ *       - 탭 세로: 칸 안에 내용까지 보이고, 고른 날의 내용은 달력 아래
+ *       - 탭 가로: 칸 안에 내용까지 보이고, 고른 날의 내용은 달력 오른쪽
  *       - 개인 일정(S)은 눌러서 수정/삭제, 오른쪽 아래 버튼으로 고른 날에 추가
  *       - 일지가 있으면 보기, 없으면 그 날짜로 일지 쓰기
  *       고른 날짜를 URL에 두어, 일지를 보고 뒤로 와도 같은 날이 선택되어 있다.
  * 사용법: mobileRouteConfig에 'calendar' 로 등록되어 있다.
  * props: 없음
  */
-import { useRef, useState, type TouchEvent as ReactTouchEvent } from 'react'
+import { useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, NotebookPen, Plus } from 'lucide-react'
 import { addMonths, format, parse } from 'date-fns'
 import Fab from '@/mobile/components/Fab'
 import { useTodayYmd } from '@/shared/hooks/useTodayYmd'
 import { cn, formatDate } from '@/lib/utils'
-import { COLOR_MAP, DEFAULT_COLOR } from '@/domain/calendar/component/eventColors'
+import { getEventColor } from '@/domain/calendar/component/eventColors'
 import { isEditableEvent, useCalendarMonth, useLunarDate } from '@/domain/calendar/hooks/useCalendarQueries'
 import { useDiaryRange } from '@/domain/diary/hooks/useDiaryQueries'
+import MCalendarDayCell from '@/domain/calendar/mobile/MCalendarDayCell'
 import MSpecialDaySheet from '@/domain/calendar/mobile/MSpecialDaySheet'
-import type { CalendarDay, CalendarEvent } from '@/domain/calendar/types/calendar'
+import type { CalendarEvent } from '@/domain/calendar/types/calendar'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const SWIPE_THRESHOLD = 60
-
-function colorOf(name?: string) {
-  return COLOR_MAP[name ?? DEFAULT_COLOR] ?? COLOR_MAP[DEFAULT_COLOR]
-}
 
 export default function MCalendarPage() {
   const navigate = useNavigate()
@@ -74,8 +74,8 @@ export default function MCalendarPage() {
   }
 
   return (
-    <main className="pb-24">
-      <section className="bg-white shadow-sm pb-2" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <main className="pb-24 tablet-wide:pb-0 tablet-wide:flex tablet-wide:items-start">
+      <section className="bg-white shadow-sm pb-2 tablet:pb-0 tablet-wide:flex-1 tablet-wide:min-w-0" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex items-center justify-between px-2 py-2">
           <button type="button" onClick={() => moveMonth(-1)} className="w-11 h-11 flex items-center justify-center rounded-full text-gray-500 active:bg-gray-100" aria-label="이전 달">
             <ChevronLeft className="w-5 h-5" />
@@ -91,18 +91,29 @@ export default function MCalendarPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-7 px-1 text-center text-xs">
+        <div
+          className="grid grid-cols-7 px-1 text-center text-xs tablet:gap-px tablet:border-y tablet:border-gray-200 tablet:bg-gray-200 tablet:px-0"
+          style={{ '--weeks': days.length / 7 } as CSSProperties}
+        >
           {WEEKDAYS.map((w, i) => (
-            <div key={w} className={cn('py-1 font-medium', i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-gray-500')}>{w}</div>
+            <div key={w} className={cn('py-1 font-medium tablet:bg-gray-50 tablet:py-2 tablet:text-sm', i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-gray-500')}>{w}</div>
           ))}
           {days.map((day) => (
-            <DayCell key={day.ymd} day={day} hasDiary={diaryByYmd.has(day.ymd)} selected={day.ymd === selectedYmd} onSelect={() => select(day.ymd)} />
+            <MCalendarDayCell
+              key={day.ymd}
+              day={day}
+              diary={diaryByYmd.get(day.ymd)}
+              selected={day.ymd === selectedYmd}
+              onSelect={() => select(day.ymd)}
+              onEditEvent={(ev) => setSheet({ open: true, target: ev })}
+            />
           ))}
         </div>
         {isError && <p className="py-2 text-center text-xs text-red-500">일정을 불러오지 못했습니다.</p>}
       </section>
 
-      <section className="px-4 py-4 space-y-3">
+      {/* 가로 탭: 달력이 길어 스크롤해도 고른 날 내용은 제자리에 둔다. 7rem = 상단바 + 하단 탭 */}
+      <section className="px-4 py-4 space-y-3 tablet-wide:sticky tablet-wide:top-0 tablet-wide:w-72 tablet-wide:shrink-0 tablet-wide:max-h-[calc(100dvh-7rem)] tablet-wide:overflow-y-auto tablet-wide:pb-24">
         <div className="flex items-baseline gap-2">
           <h3 className="text-base font-bold text-gray-800">{formatDate(selectedYmd, true, false)}</h3>
           {lunar && <span className="text-xs text-gray-400">{lunar.display}</span>}
@@ -124,7 +135,7 @@ export default function MCalendarPage() {
         {selectedDay?.events.length ? (
           <ul className="space-y-1.5">
             {selectedDay.events.map((ev) => {
-              const c = colorOf(ev.color)
+              const c = getEventColor(ev.color)
               const editable = isEditableEvent(ev)
               return (
                 <li key={ev.id}>
@@ -147,7 +158,7 @@ export default function MCalendarPage() {
         {selectedDay?.dailyLogs.length ? (
           <div className="flex flex-wrap gap-1.5">
             {selectedDay.dailyLogs.map((l) => {
-              const c = colorOf(l.color)
+              const c = getEventColor(l.color)
               return (
                 <span key={l.id} className={cn('px-2 py-1 rounded-lg text-xs border', c.bg, c.text, c.border)}>
                   {l.title}{l.value ? ` · ${l.value}` : ''}
@@ -181,39 +192,5 @@ export default function MCalendarPage() {
 
       <MSpecialDaySheet open={sheet.open} onClose={() => setSheet((s) => ({ ...s, open: false }))} ymd={sheet.target?.ymd ?? selectedYmd} target={sheet.target} />
     </main>
-  )
-}
-
-function DayCell({ day, hasDiary, selected, onSelect }: { day: CalendarDay; hasDiary: boolean; selected: boolean; onSelect: () => void }) {
-  const red = day.isSunday || day.isHoliday
-  const dots = [
-    ...day.events.map((e) => colorOf(e.color).dot),
-    ...day.dailyLogs.map((l) => colorOf(l.color).dot),
-  ].slice(0, 3)
-
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-label={formatDate(day.ymd)}
-      aria-pressed={selected}
-      className={cn('h-14 flex flex-col items-center pt-1 gap-0.5 rounded-xl', !day.isThisMonth && 'opacity-35', selected && 'bg-blue-50')}
-    >
-      <span
-        className={cn(
-          'w-7 h-7 flex items-center justify-center rounded-full text-sm',
-          red ? 'text-red-500' : day.isSaturday ? 'text-blue-500' : 'text-gray-800',
-          day.isToday && 'bg-blue-600 text-white font-bold',
-          selected && !day.isToday && 'ring-2 ring-blue-400 font-semibold',
-        )}
-      >
-        {day.day}
-      </span>
-      <span className="flex items-center gap-0.5 h-1.5">
-        {hasDiary && <span className="w-1.5 h-1.5 rounded-sm bg-emerald-500" />}
-        {dots.map((dot, i) => <span key={i} className={cn('w-1.5 h-1.5 rounded-full', dot)} />)}
-      </span>
-      {day.holidays[0] && <span className="max-w-full px-0.5 truncate text-[9px] leading-none text-red-500">{day.holidays[0].content}</span>}
-    </button>
   )
 }
