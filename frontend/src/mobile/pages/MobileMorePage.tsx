@@ -3,9 +3,9 @@
  *
  * 목적: 모바일 하단 탭 '더보기' 화면(/m/more).
  *       - 프로필 사진 변경(사진을 누르면 시트가 열린다)
- *       - 하단 탭에 없는 모바일 화면(게시판, S-Note, 장비, 미디어관리, 영화감상평) 바로가기
+ *       - 모바일 화면(게시판, S-Note, 장비, 미디어관리, 영화감상평) 바로가기
  *       - 아직 모바일 화면이 없는 기능을 데스크톱 메뉴 그룹 그대로 보여주고, 누르면 데스크톱 화면으로 연다
- *       - 데스크톱 화면으로 전환, 로그아웃, 버전 정보
+ *       - 데스크톱 화면으로 전환, 로그아웃(확인 후), 버전 정보
  * 사용법: mobileRouteConfig에 path 'more' 로 등록되어 있다.
  * props: 없음
  */
@@ -14,8 +14,8 @@ import { useNavigate } from 'react-router-dom'
 import { Camera, ChevronRight, Clapperboard, Film, Image as ImageIcon, Lock, LogOut, MessageSquareText, Monitor, MonitorSmartphone, Settings, Trash2, User } from 'lucide-react'
 import { useAuthStore } from '@/shared/store/authStore'
 import { getMenuGroups } from '@/shared/layout/routeConfig'
-import { logout } from '@/shared/store/logout'
 import { setViewMode } from '@/mobile/viewMode'
+import LogoutConfirm from '@/mobile/components/LogoutConfirm'
 import BottomSheet, { SheetAction } from '@/mobile/components/BottomSheet'
 import UserAvatar from '@/shared/components/UserAvatar'
 import { useAppVersion } from '@/shared/hooks/useAppVersion'
@@ -51,6 +51,7 @@ export default function MobileMorePage() {
   const { avatar } = useAvatar()
   const saveAvatar = useSaveAvatar()
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false)
+  const [logoutOpen, setLogoutOpen] = useState(false)
   const avatarInput = useRef<HTMLInputElement>(null)
 
   function changeAvatar(file: File | null) {
@@ -70,11 +71,6 @@ export default function MobileMorePage() {
   function switchToDesktop() {
     setViewMode('desktop')
     navigate('/')
-  }
-
-  async function handleLogout() {
-    await logout()
-    navigate('/login')
   }
 
   return (
@@ -115,7 +111,7 @@ export default function MobileMorePage() {
 
       <section className="mx-4 bg-white rounded-2xl shadow-sm overflow-hidden divide-y divide-gray-100">
         <MenuRow label="데스크톱 화면으로 보기" icon={<Monitor className="w-4 h-4 text-gray-400" />} onClick={switchToDesktop} />
-        <MenuRow label="로그아웃" icon={<LogOut className="w-4 h-4" />} onClick={handleLogout} danger />
+        <MenuRow label="로그아웃" icon={<LogOut className="w-4 h-4" />} onClick={() => setLogoutOpen(true)} danger />
       </section>
 
       {version && <p className="text-center text-xs text-gray-400">PCMS ver {version}</p>}
@@ -125,6 +121,7 @@ export default function MobileMorePage() {
         <SheetAction icon={<ImageIcon />} label="사진 고르기" onClick={() => avatarInput.current?.click()} />
         {avatar && <SheetAction icon={<Trash2 />} label="기본으로 되돌리기" danger onClick={() => changeAvatar(null)} />}
       </BottomSheet>
+      <LogoutConfirm open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </main>
   )
 }

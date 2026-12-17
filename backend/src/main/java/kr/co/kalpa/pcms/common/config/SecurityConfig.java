@@ -72,6 +72,7 @@ public class SecurityConfig {
                     new AntPathRequestMatcher("/*.ico", "GET"),
                     new AntPathRequestMatcher("/*.png", "GET"),
                     new AntPathRequestMatcher("/*.svg", "GET"),
+                    new AntPathRequestMatcher("/*.webmanifest", "GET"),
                     new RegexRequestMatcher("^/assets/[^/]+\\.[A-Za-z0-9]+(\\?.*)?$", "GET")
                 ).permitAll()
                 // <img src>, 링크 다운로드처럼 Authorization 헤더 없이 브라우저가 직접 여는 리소스
