@@ -2,17 +2,17 @@
  * 목적: 모바일 화면(/m/*)의 라우트 정의. 데스크톱 routeConfig.ts와 같은 역할을 한다.
  *       App.tsx가 이 목록으로 /m 하위 라우트를 만들고, MobileHeader/MobileBottomNav가 제목과 하단 탭을 여기서 읽는다.
  * 사용법: 모바일 페이지를 추가할 때 MOBILE_ROUTES에 한 줄 추가한다.
- *   { path: 'files', title: '파일', Component: MApNodePage, desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } }
+ *   { path: 'files', title: '파일', Component: MApNodePage, desktopPath: '/apnode' }
  * 필드:
  *   - path: /m 기준 상대 경로. '' 이면 /m 자체(index)
  *   - title: 상단 헤더에 보이는 제목
  *   - Component: 화면 컴포넌트. 없으면 "준비 중" 화면(MobilePlaceholder)을 보여준다
  *   - desktopPath: 같은 기능의 데스크톱 경로. "데스크톱 화면으로 보기"에 쓴다
- *   - navTab: 하단 탭에 노출할 때만 지정. 하단 탭 화면은 헤더에 뒤로가기 버튼이 없다
+ *   - navTab: 하단 탭에 노출할 때만 지정 (예: { label: '홈', icon: House }). 하단 탭 화면은 헤더에 뒤로가기 버튼이 없다
  */
 import type { ComponentType } from 'react'
 import { matchPath } from 'react-router-dom'
-import { CalendarDays, FolderOpen, House, Menu, NotebookPen, type LucideIcon } from 'lucide-react'
+import { House, Menu, type LucideIcon } from 'lucide-react'
 import MobileHomePage from '@/mobile/pages/MobileHomePage'
 import MobileMorePage from '@/mobile/pages/MobileMorePage'
 import MApNodePage from '@/domain/apnode/mobile/MApNodePage'
@@ -46,13 +46,13 @@ export interface MobileRoute {
 
 export const MOBILE_ROUTES: MobileRoute[] = [
   { path: '', title: 'PCMS', Component: MobileHomePage, desktopPath: '/', navTab: { label: '홈', icon: House } },
-  { path: 'files', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode', navTab: { label: '파일', icon: FolderOpen } },
+  { path: 'files', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode' },
   { path: 'files/:folderId', title: '파일관리', Component: MApNodePage, desktopPath: '/apnode' },
-  { path: 'diary', title: '일지', Component: MDiaryListPage, desktopPath: '/diary', navTab: { label: '일지', icon: NotebookPen } },
+  { path: 'diary', title: '일지', Component: MDiaryListPage, desktopPath: '/diary' },
   // 'diary/write'가 'diary/:id'보다 앞에 있어야 findMobileRoute(헤더 제목)가 맞게 찾는다.
   { path: 'diary/write', title: '일지 쓰기', Component: MDiaryRegisterPage, desktopPath: '/diary/register' },
   { path: 'diary/:id', title: '일지', Component: MDiaryViewPage, desktopPath: '/diary' },
-  { path: 'calendar', title: '달력', Component: MCalendarPage, desktopPath: '/calendar', navTab: { label: '달력', icon: CalendarDays } },
+  { path: 'calendar', title: '달력', Component: MCalendarPage, desktopPath: '/calendar' },
   { path: 'board', title: '게시판', Component: MBoardListPage, desktopPath: '/boards' },
   { path: 'board/:boardId', title: '게시판', Component: MPostListPage, desktopPath: '/posts' },
   // 'write'가 ':postId'보다 앞에 있어야 한다 (일지와 같은 이유).
