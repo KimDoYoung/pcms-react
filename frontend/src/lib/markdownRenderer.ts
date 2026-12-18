@@ -12,6 +12,7 @@
  *   - `![라벨](url)` 에서 url이 비디오/오디오 파일 확장자거나 유튜브 링크면 이미지 대신 토글형 미디어 카드로 렌더링.
  *   - `![라벨](url#wrap-left)`, `![라벨](url#wrap-right)` 형태로 이미지 텍스트 감싸기(float left/right) 지원.
  *   - `` `색상코드:lucide아이콘명:텍스트` `` 형태의 인라인 코드는 색상 아이콘 뱃지로 렌더링 (3파트 아니면 일반 <code>).
+ *   - `**설치(sudo)**을` 처럼 강조 기호가 한글(CJK)에 바로 붙어도 굵게/기울임/취소선이 적용되도록 CommonMark 판정을 완화.
  *   - 각 블록(h1~h3, 문단, 인용구, 목록, 표, 코드블록)에 data-source-line 속성을 심어 에디터-미리보기 줄 단위 스크롤 동기화에 사용.
  *
  * html: true 로 설정되어 있어 <font color>, <span style="background-color:..."> 같은 원시 HTML도 통과된다.
@@ -29,6 +30,41 @@ const md: MarkdownIt = new MarkdownIt({
   typographer: true,
   breaks: true,
 })
+
+// --- 한글 등 CJK 문자에 붙은 강조(**, *, ~~) 보정 ---
+// CommonMark flanking 규칙상 `**설치(sudo)**을`, `**"인용"**을` 처럼 닫는 기호 앞이 문장부호이고 뒤에 한글이 붙으면
+// 닫힘으로 인정되지 않는다(띄어쓰기 없는 한국어 조사에서 빈번). CJK 문자를 그 판정에서 공백/문장부호처럼 취급한다.
+// `_`(canSplitWord=false)는 snake_case 오인 방지를 위해 표준 규칙을 유지한다.
+function isCjkChar(code: number): boolean {
+  return (
+    (code >= 0x1100 && code <= 0x11ff) || // 한글 자모
+    (code >= 0x2e80 && code <= 0x9fff) || // CJK 부수·기호·가나·한자, 한글 호환 자모
+    (code >= 0xa960 && code <= 0xa97f) || // 한글 자모 확장-A
+    (code >= 0xac00 && code <= 0xd7ff) || // 한글 음절, 자모 확장-B
+    (code >= 0xf900 && code <= 0xfaff) || // CJK 호환 한자
+    (code >= 0xff00 && code <= 0xffef) // 전각 문자
+  )
+}
+
+const BaseInlineState = md.inline.State
+class CjkFriendlyInlineState extends BaseInlineState {
+  scanDelims(start: number, canSplitWord: boolean) {
+    const result = super.scanDelims(start, canSplitWord)
+    if (!canSplitWord) return result
+
+    const lastChar = start > 0 ? this.src.charCodeAt(start - 1) : 0x20
+    const nextChar = start + result.length < this.posMax ? this.src.charCodeAt(start + result.length) : 0x20
+    const isLastSpace = md.utils.isWhiteSpace(lastChar)
+    const isNextSpace = md.utils.isWhiteSpace(nextChar)
+
+    return {
+      ...result,
+      can_open: result.can_open || (isCjkChar(lastChar) && !isNextSpace),
+      can_close: result.can_close || (isCjkChar(nextChar) && !isLastSpace),
+    }
+  }
+}
+md.inline.State = CjkFriendlyInlineState
 
 type RenderRule = NonNullable<(typeof md.renderer.rules)[string]>
 
