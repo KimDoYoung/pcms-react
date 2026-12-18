@@ -2,6 +2,7 @@
  * 목적: 마크다운 에디터 및 본문에서 사용할 수 있는 작은 이미지(PNG, SVG, 주식 짤, 스티커 등)를
  *       다중 업로드(드래그 앤 드롭, 클립보드 이미지 Ctrl+V 및 버튼 업로드 지원)/삭제/조회하고,
  *       쉼표(,) 구분 다중 태그 분리 및 파일명을 변경하며 마크다운 삽입 태그를 복사하는 관리 패널.
+ *       미리보기 모달의 '에디터용 이미지 복사'는 <img> HTML로 복사해 일지기록 등 HTML 에디터에 Ctrl+V로 붙여넣을 수 있게 한다.
  *       갤러리 카드 뷰와 AG Grid 테이블 뷰를 모두 지원하며, 썸네일 멀티 선택을 통한 일괄 태그 수정/삭제 및
  *       호버/선택 단축키(c: 복사, r: 이름수정, t: 태그수정, d: 다운로드, x: 삭제, Space: 선택/해제 토글)를 지원한다.
  *       목록은 한 번에 50개씩 서버에서 가져오며 '더보기...'로 다음 50개를 이어 붙인다(검색어·태그 필터도 서버에서 처리).
@@ -27,6 +28,7 @@ import {
   Clipboard,
   Trash2,
   Copy,
+  ImageIcon,
   Pencil,
   Download,
   LayoutGrid,
@@ -40,7 +42,7 @@ import {
   X,
 } from 'lucide-react'
 import { apiClient } from '@/lib/apiClient'
-import { formatFileSize, copyTextToClipboard, formatYmd } from '@/lib/utils'
+import { formatFileSize, copyTextToClipboard, copyHtmlToClipboard, formatYmd } from '@/lib/utils'
 import {
   type StickerFile,
   type StickerTagCount,
@@ -420,6 +422,23 @@ export default function StickerManagePanel() {
       try {
         await copyTextToClipboard(tag)
         showMessage(`마크다운 태그가 복사되었습니다: ${label}`, 'success')
+      } catch {
+        showMessage('복사에 실패했습니다.', 'error')
+      }
+    },
+    [showMessage],
+  )
+
+  // 일지기록 등 HTML 에디터에 Ctrl+V 하면 이미지로 들어가도록 <img> 태그를 text/html로 복사한다.
+  // 이미지 바이너리가 아닌 URL을 넘기므로 에디터가 같은 스티커를 다시 업로드하지 않는다.
+  const handleCopyHtml = useCallback(
+    async (item: StickerFile) => {
+      const label = mediaLabel(item)
+      const url = mediaDownloadUrl(item)
+      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+      try {
+        await copyHtmlToClipboard(`<img src="${esc(url)}" alt="${esc(label)}">`, url)
+        showMessage(`HTML 에디터에 붙여넣을 수 있게 복사되었습니다: ${label}`, 'success')
       } catch {
         showMessage('복사에 실패했습니다.', 'error')
       }
@@ -1304,6 +1323,16 @@ export default function StickerManagePanel() {
             </div>
           )}
           <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => previewItem && handleCopyHtml(previewItem)}
+              className="flex items-center gap-1"
+              title="일지기록 등 HTML 에디터에서 Ctrl+V로 붙여넣기"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              에디터용 이미지 복사
+            </Button>
             <Button
               variant="outline"
               size="sm"

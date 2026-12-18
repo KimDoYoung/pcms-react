@@ -190,6 +190,41 @@ export async function copyTextToClipboard(text: string): Promise<void> {
 }
 
 /**
+ * HTML을 클립보드에 text/html(+ text/plain 대체 텍스트)로 복사한다.
+ * 리치 텍스트 에디터(TipTap 등)에서 Ctrl+V 하면 HTML 그대로(예: <img>는 이미지로) 붙여넣어진다.
+ * HTTP 배포 환경에서도 동작하도록 navigator.clipboard 대신 copy 이벤트에 데이터를 심는 방식을 fallback으로 둔다.
+ * @param html 복사할 HTML 문자열
+ * @param plainText HTML을 지원하지 않는 곳에 붙여넣을 때 쓰일 텍스트
+ */
+export async function copyHtmlToClipboard(html: string, plainText: string): Promise<void> {
+  if (navigator.clipboard && window.isSecureContext && typeof ClipboardItem !== 'undefined') {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plainText], { type: 'text/plain' }),
+        }),
+      ])
+      return
+    } catch (err) {
+      console.warn('navigator.clipboard.write 실패, fallback 사용:', err)
+    }
+  }
+
+  const onCopy = (e: ClipboardEvent) => {
+    e.clipboardData?.setData('text/html', html)
+    e.clipboardData?.setData('text/plain', plainText)
+    e.preventDefault()
+  }
+  document.addEventListener('copy', onCopy)
+  try {
+    if (!document.execCommand('copy')) throw new Error('execCommand 복사 실패')
+  } finally {
+    document.removeEventListener('copy', onCopy)
+  }
+}
+
+/**
  * 날짜를 "n분 전" 같은 상대 시간 문자열로 포맷팅합니다. 7일 이상 지나면 로케일 날짜로 표시합니다.
  * @param dateString 날짜 문자열 또는 Date
  */
