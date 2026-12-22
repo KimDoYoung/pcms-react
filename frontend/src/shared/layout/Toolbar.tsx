@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Settings, Menu, X, ChevronRight, LogOut, User, LayoutGrid, Smartphone } from 'lucide-react'
@@ -11,6 +11,12 @@ import wizardImg from '@/assets/wizard.png'
 import { Button } from '@/shared/components/ui/button'
 import { logout } from '@/shared/store/logout'
 import { MOBILE_BASE_PATH } from '@/mobile/viewMode'
+import RecentPostsMenuSection from '@/domain/board/components/RecentPostsMenuSection'
+
+// 메뉴 그룹 아래에 붙일 동적 섹션 (routeConfig의 정적 메뉴로 표현할 수 없는 바로가기 목록). key = menuGroup 라벨
+const MENU_GROUP_EXTRAS: Record<string, ComponentType<{ onNavigate?: () => void }>> = {
+  '📝 게시판': RecentPostsMenuSection,
+}
 
 function DropdownMenu({ group, isOpen, onToggle, onOpenTab }: {
   group: MenuGroup
@@ -19,6 +25,7 @@ function DropdownMenu({ group, isOpen, onToggle, onOpenTab }: {
   onOpenTab: (item: MenuItem) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const Extra = MENU_GROUP_EXTRAS[group.label]
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -43,7 +50,7 @@ function DropdownMenu({ group, isOpen, onToggle, onOpenTab }: {
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden z-20">
+        <div className={`absolute left-0 mt-2 ${Extra ? 'w-72' : 'w-48'} bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden z-20`}>
           <div className="py-1.5">
             {group.items.map((item) => (
               <button
@@ -55,6 +62,7 @@ function DropdownMenu({ group, isOpen, onToggle, onOpenTab }: {
               </button>
             ))}
           </div>
+          {Extra && <Extra onNavigate={onToggle} />}
         </div>
       )}
     </div>
@@ -254,6 +262,7 @@ function Toolbar() {
             <div className="flex-1 overflow-y-auto py-4">
               {menuGroups.map((group) => {
                 const isExpanded = expandedMobileGroups.has(group.key)
+                const Extra = MENU_GROUP_EXTRAS[group.label]
                 return (
                   <div key={group.key} className="px-2 mb-1">
                     <button
@@ -274,6 +283,7 @@ function Toolbar() {
                             {item.label}
                           </button>
                         ))}
+                        {Extra && <Extra onNavigate={() => setIsMobileMenuOpen(false)} />}
                       </div>
                     )}
                   </div>

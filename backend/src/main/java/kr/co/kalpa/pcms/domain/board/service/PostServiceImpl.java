@@ -156,6 +156,16 @@ public class PostServiceImpl implements PostService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PostSearchResultDto> getRecentPosts(int limit) {
+        // search()와 같은 이유로 비공개 글이 섞인 목록이라 서비스에서도 인증을 확인한다.
+        if (!isAuthenticatedUser()) {
+            throw new AccessDeniedException("인증이 필요합니다.");
+        }
+        return postMapper.selectRecentPosts(Math.min(Math.max(limit, 1), 20));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PageResponseDto<PostSearchResultDto> search(PostTotalSearchDto searchDto) {
         // SecurityConfig에서 이미 인증을 요구하지만, 비공개 글까지 노출되는 API라 서비스에서도 한 번 더 막는다.
         if (!isAuthenticatedUser()) {

@@ -12,6 +12,7 @@
  *
  * props:
  *   - onEdit?      : 수정 버튼 클릭 핸들러. 미전달 시 버튼 숨김.
+ *                    ('e' 단축키는 이 컴포넌트가 아니라 각 페이지에서 useHotkey('e', ...)로 등록 — 화면 위/아래 두 번 쓰이므로)
  *   - onDelete?    : 삭제 버튼 클릭 핸들러. 미전달 시 버튼 숨김.
  *   - onPdf?       : PDF 저장 버튼 클릭 핸들러. 미전달 시 버튼 숨김.
  *   - pdfLoading?  : PDF 생성 중 로딩 상태 여부.
@@ -51,7 +52,7 @@ export default function ButtonsOfView({
         </Button>
       )}
       {onEdit && (
-        <Button variant="outline" size="sm" onClick={onEdit}>
+        <Button variant="outline" size="sm" onClick={onEdit} title="수정 (E)">
           <Pencil className="w-3.5 h-3.5 mr-1" /> 수정
         </Button>
       )}

@@ -33,6 +33,7 @@ export const APNODE_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['←', '→'], desc: '이전 / 다음 항목' },
       { keys: ['Space', 'Esc'], desc: '닫기' },
       { keys: ['Enter'], desc: '폴더면 열기' },
+      { keys: ['F2', 'r'], desc: '이름 변경 (Enter 저장 / Esc 취소)' },
     ],
   },
   {

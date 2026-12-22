@@ -9,6 +9,7 @@ import { Button } from '@/shared/components/ui/button'
 import { formatDate, addYmd } from '@/lib/utils'
 import AttachmentsView from '@/shared/components/AttachmentsView'
 import type { DiaryDto } from '@/domain/diary/types/diary'
+import { useHotkey } from '@/shared/hooks/useHotkey'
 
 export default function DiaryViewPage() {
   const { id } = useTabParams<{ id: string }>()
@@ -41,6 +42,9 @@ export default function DiaryViewPage() {
 
   const prevEntry = prevData?.dtoList?.[0] ?? null
   const nextEntry = nextData?.dtoList?.[0] ?? null
+
+  const goEdit = () => { if (diary) navigate(`/diary/register?date=${formatDate(diary.ymd, false)}`) }
+  useHotkey('e', goEdit, { enabled: !!diary })
 
   if (isLoading) {
     return (
@@ -80,7 +84,8 @@ export default function DiaryViewPage() {
               variant="outline"
               size="sm"
               className="flex-1 sm:flex-none"
-              onClick={() => navigate(`/diary/register?date=${formatDate(diary.ymd, false)}`)}
+              onClick={goEdit}
+              title="수정 (E)"
             >
               <Pencil className="w-3.5 h-3.5 mr-1" /> 수정
             </Button>

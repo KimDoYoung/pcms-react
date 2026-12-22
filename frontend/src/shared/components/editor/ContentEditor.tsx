@@ -12,9 +12,10 @@
  * - placeholder : 빈 상태 안내 문구
  * - onSave : Ctrl+S(맥은 Cmd+S) 저장 콜백. 지정하면 브라우저 기본 "페이지 저장" 다이얼로그를 막고 대신 호출한다.
  *
- * 우클릭 시 서식 지정용 컨텍스트 메뉴(2열 그리드)가 뜬다: Bold/Italic/Strike/Link, Bullet List/Number List/Quote/Table,
- * 이모지/상용구/이미지삽입/미디어삽입/한자변환, 모든 서식 제거, 글자색·배경색 스와치.
- * 화면 경계에 가까우면 메뉴 위치가 자동 보정된다.
+ * 우클릭 컨텍스트 메뉴(2열 그리드)는 우클릭한 대상에 맞는 항목만 보여준다. 화면 경계에 가까우면 위치가 자동 보정된다.
+ *   - 글자를 영역 선택한 상태: Bold/Italic/Strike/Link, Bullet/Number/Quote, 한자변환, 모든 서식 제거, 글자색·배경색
+ *   - 이미지 위: 이미지 복사(Ctrl+C), 주소 복사, 이미지편집기에서 편집, 왼쪽/인라인/오른쪽 배치, 원래 크기, 삭제
+ *   - 선택 없음(커서): Bullet/Number/Quote/Table, 이모지/상용구/이미지삽입/미디어삽입
  *
  * 이미지: Ctrl+V 붙여넣기와 툴바 이미지 삽입 모두 /files/editor-image로 업로드한 뒤 URL만 본문에 넣는다.
  * 업로드 중에는 에디터 아래에 진행 문구를, 실패하면 메시지를 띄운다. 저장 화면은 useEditorUploadGuard로 업로드 중 저장을 막아야 한다.
@@ -45,6 +46,11 @@ import ColorSwatchRow from '@/shared/components/editor/ColorSwatchRow'
 import { ROTATE_TEXT_COLORS, ROTATE_BG_COLORS } from '@/shared/components/editor/editorColors'
 import { uploadEditorImage, IMAGE_UPLOAD_ERROR_MESSAGE } from '@/shared/components/editor/editorImageUpload'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useOpenInImageEditor } from '@/shared/hooks/useOpenInImageEditor'
+import { copyTextToClipboard } from '@/lib/utils'
+
+// 우클릭한 대상. image면 그 이미지 노드의 문서 위치(pos)와 주소를 함께 기억한다.
+type MenuTarget = { kind: 'text' } | { kind: 'insert' } | { kind: 'image'; pos: number; src: string }
 
 interface Props {
   value: string
@@ -76,6 +82,8 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
   const { showMessage } = useMessage()
   const [uploadingCount, setUploadingCount] = useState(0)
   const [menuPos, setMenuPos] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false })
+  const [menuTarget, setMenuTarget] = useState<MenuTarget>({ kind: 'insert' })
+  const openInImageEditor = useOpenInImageEditor()
 
   useEffect(() => {
     onSaveRef.current = onSave
@@ -186,7 +194,34 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
 
   function handleContextMenu(e: React.MouseEvent) {
     e.preventDefault()
+    setMenuTarget(resolveMenuTarget(e.target as HTMLElement))
     setMenuPos({ x: e.clientX, y: e.clientY, visible: true })
+  }
+
+  // 우클릭 대상 판정: 본문 이미지 → image (그 이미지를 노드 선택), 글자 영역 선택 → text, 그 외 → insert
+  function resolveMenuTarget(target: HTMLElement): MenuTarget {
+    if (!editor) return { kind: 'insert' }
+    if (target.tagName === 'IMG' && editor.view.dom.contains(target)) {
+      let found: number | null = null
+      editor.state.doc.descendants((node, pos) => {
+        if (found !== null) return false
+        if (node.type.name === 'image' && editor.view.nodeDOM(pos)?.contains(target)) found = pos
+        return true
+      })
+      if (found !== null) {
+        const pos: number = found
+        editor.chain().focus().setNodeSelection(pos).run()
+        return { kind: 'image', pos, src: editor.state.doc.nodeAt(pos)?.attrs.src ?? '' }
+      }
+    }
+    return editor.state.selection.empty ? { kind: 'insert' } : { kind: 'text' }
+  }
+
+  // 메뉴를 연 뒤 다른 곳을 눌렀을 수 있으므로 동작 직전에 이미지 노드를 다시 선택한다
+  function withImage(pos: number, action: (chain: ReturnType<NonNullable<typeof editor>['chain']>) => void) {
+    if (!editor) return
+    const chain = editor.chain().focus().setNodeSelection(pos)
+    action(chain)
   }
 
   function runAndCloseMenu(action: () => void) {
@@ -194,40 +229,8 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
     setMenuPos((prev) => ({ ...prev, visible: false }))
   }
 
-  const contextMenuItems: EditorContextMenuEntry[] = editor
+  const colorItems: EditorContextMenuEntry[] = editor
     ? [
-        { label: 'Bold', shortcut: 'Ctrl+B', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBold().run()) },
-        { label: 'Italic', shortcut: 'Ctrl+I', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleItalic().run()) },
-        { label: 'Strike', shortcut: 'Ctrl+Shift+S', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleStrike().run()) },
-        {
-          label: 'Link',
-          shortcut: 'Ctrl+L',
-          onClick: () =>
-            runAndCloseMenu(() => {
-              const url = prompt('URL을 입력하세요:')
-              if (url) editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
-            }),
-        },
-        { divider: true },
-        { label: 'Bullet List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBulletList().run()) },
-        { label: 'Number List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleOrderedList().run()) },
-        { label: 'Quote', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBlockquote().run()) },
-        {
-          label: 'Table',
-          onClick: () => runAndCloseMenu(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()),
-        },
-        { divider: true },
-        { label: '이모지', shortcut: 'Ctrl+1', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openAssetPicker('EMOJI')) },
-        { label: '상용구', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openAssetPicker('PHRASE')) },
-        { label: '이미지 삽입', shortcut: 'Ctrl+5', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openImageFilePicker()) },
-        { label: '미디어 삽입', shortcut: 'Ctrl+Shift+V', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openMedia()) },
-        { label: '한자 변환', shortcut: 'Ctrl+Shift+H', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openHanja()) },
-        {
-          label: '모든 서식 제거',
-          onClick: () =>
-            runAndCloseMenu(() => editor.chain().focus().unsetAllMarks().clearNodes().run()),
-        },
-        { divider: true },
         {
           custom: true,
           content: (
@@ -254,6 +257,91 @@ const ContentEditor = forwardRef<ContentEditorHandle, Props>(function ContentEdi
         },
       ]
     : []
+
+  function buildTextItems(): EditorContextMenuEntry[] {
+    if (!editor) return []
+    return [
+      { label: 'Bold', shortcut: 'Ctrl+B', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBold().run()) },
+      { label: 'Italic', shortcut: 'Ctrl+I', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleItalic().run()) },
+      { label: 'Strike', shortcut: 'Ctrl+Shift+S', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleStrike().run()) },
+      {
+        label: 'Link',
+        shortcut: 'Ctrl+L',
+        onClick: () =>
+          runAndCloseMenu(() => {
+            const url = prompt('URL을 입력하세요:')
+            if (url) editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+          }),
+      },
+      { divider: true },
+      { label: 'Bullet List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBulletList().run()) },
+      { label: 'Number List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleOrderedList().run()) },
+      { label: 'Quote', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBlockquote().run()) },
+      { label: '한자 변환', shortcut: 'Ctrl+Shift+H', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openHanja()) },
+      { label: '모든 서식 제거', onClick: () => runAndCloseMenu(() => editor.chain().focus().unsetAllMarks().clearNodes().run()) },
+      { divider: true },
+      ...colorItems,
+    ]
+  }
+
+  function buildImageItems(pos: number, src: string): EditorContextMenuEntry[] {
+    if (!editor) return []
+    const setWrap = (wrap: 'left' | 'none' | 'right') =>
+      runAndCloseMenu(() => withImage(pos, (c) => c.updateAttributes('image', { wrap }).run()))
+    return [
+      {
+        label: '이미지 복사',
+        shortcut: 'Ctrl+C',
+        // 노드 선택 상태에서 copy 이벤트를 일으키면 ResizableInlineImage의 copy 핸들러가 <img> HTML·주소를 채운다
+        onClick: () => runAndCloseMenu(() => { withImage(pos, (c) => c.run()); document.execCommand('copy') }),
+      },
+      {
+        label: '주소 복사',
+        onClick: () =>
+          runAndCloseMenu(() => {
+            copyTextToClipboard(src)
+              .then(() => showMessage('이미지 주소가 복사되었습니다.', 'success'))
+              .catch(() => showMessage('주소 복사에 실패했습니다.', 'error'))
+          }),
+      },
+      ...(openInImageEditor && src
+        ? [{ label: '이미지편집기에서 편집', onClick: () => runAndCloseMenu(() => openInImageEditor(src)) }]
+        : []),
+      { divider: true },
+      { label: '왼쪽 배치', onClick: () => setWrap('left') },
+      { label: '인라인', onClick: () => setWrap('none') },
+      { label: '오른쪽 배치', onClick: () => setWrap('right') },
+      { label: '원래 크기', onClick: () => runAndCloseMenu(() => withImage(pos, (c) => c.updateAttributes('image', { width: null }).run())) },
+      { divider: true },
+      { label: '이미지 삭제', onClick: () => runAndCloseMenu(() => withImage(pos, (c) => c.deleteSelection().run())) },
+    ]
+  }
+
+  function buildInsertItems(): EditorContextMenuEntry[] {
+    if (!editor) return []
+    return [
+      { label: 'Bullet List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBulletList().run()) },
+      { label: 'Number List', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleOrderedList().run()) },
+      { label: 'Quote', onClick: () => runAndCloseMenu(() => editor.chain().focus().toggleBlockquote().run()) },
+      {
+        label: 'Table',
+        onClick: () => runAndCloseMenu(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()),
+      },
+      { divider: true },
+      { label: '이모지', shortcut: 'Ctrl+1', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openAssetPicker('EMOJI')) },
+      { label: '상용구', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openAssetPicker('PHRASE')) },
+      { label: '이미지 삽입', shortcut: 'Ctrl+5', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openImageFilePicker()) },
+      { label: '미디어 삽입', shortcut: 'Ctrl+Shift+V', onClick: () => runAndCloseMenu(() => menuBarRef.current?.openMedia()) },
+    ]
+  }
+
+  const contextMenuItems: EditorContextMenuEntry[] = !menuPos.visible
+    ? []
+    : menuTarget.kind === 'image'
+    ? buildImageItems(menuTarget.pos, menuTarget.src)
+    : menuTarget.kind === 'text'
+    ? buildTextItems()
+    : buildInsertItems()
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden bg-white" onContextMenu={handleContextMenu}>

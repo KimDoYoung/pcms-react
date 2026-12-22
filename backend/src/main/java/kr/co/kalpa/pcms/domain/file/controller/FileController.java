@@ -68,6 +68,33 @@ public class FileController {
         return ResponseEntity.ok(Map.of("url", url));
     }
 
+    // multipart를 PUT으로 받으면 서블릿 컨테이너에 따라 파트 파싱이 안 될 수 있어 POST로 둔다
+    @PostMapping(value = "/editor-image/overwrite", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> overwriteEditorImage(@RequestParam("url") String url,
+                                                  @RequestParam("file") MultipartFile file) {
+        try {
+            fileUploadService.overwriteEditorImage(url, file);
+            return ResponseEntity.ok(Map.of("url", url));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @GetMapping("/image-fetch")
+    public ResponseEntity<?> fetchImage(@RequestParam("url") String url) {
+        try {
+            FileUploadService.RemoteImage image = fileUploadService.fetchRemoteImage(url);
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(image.contentType()))
+                    .body(image.bytes());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            log.warn("image-fetch 실패 ({}): {}", url, e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body("이미지를 가져오지 못했습니다.");
+        }
+    }
+
     @PostMapping(value = "/sticker", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> uploadSticker(
             @RequestParam("file") MultipartFile file,

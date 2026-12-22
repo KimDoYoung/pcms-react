@@ -9,6 +9,7 @@ import AttachmentsView from '@/shared/components/AttachmentsView'
 import { formatCost, formatDate } from '@/lib/utils'
 import type { JangbiDto } from '@/domain/jangbi/types/jangbi'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useHotkey } from '@/shared/hooks/useHotkey'
 
 export default function JangbiViewPage() {
   const { id } = useTabParams<{ id: string }>()
@@ -23,6 +24,9 @@ export default function JangbiViewPage() {
     queryFn: () => apiClient.get<JangbiDto>(`/jangbi/${id}`),
     enabled: !!id,
   })
+
+  const goEdit = () => navigate(`/jangbi/${id}/edit`)
+  useHotkey('e', goEdit, { enabled: !!jangbi })
 
   async function handleDelete() {
     if (!jangbi) return
@@ -66,7 +70,7 @@ export default function JangbiViewPage() {
             <p className="text-sm text-gray-400 mt-1">구입일: {formatDate(jangbi.ymd, false)}</p>
           </div>
           <ButtonsOfView
-            onEdit={() => navigate(`/jangbi/${id}/edit`)}
+            onEdit={goEdit}
             onDelete={handleDelete}
             onList={() => navigate('/jangbi' + backSearch)}
             className="shrink-0"
@@ -113,7 +117,7 @@ export default function JangbiViewPage() {
         {/* 첨부파일 */}
         <AttachmentsView attachments={jangbi.attachments ?? []} className="mb-6" />
         <ButtonsOfView
-          onEdit={() => navigate(`/jangbi/${id}/edit`)}
+          onEdit={goEdit}
           onDelete={handleDelete}
           onList={() => navigate('/jangbi' + backSearch)}
         />

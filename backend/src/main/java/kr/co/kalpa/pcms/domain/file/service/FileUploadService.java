@@ -18,6 +18,14 @@ public interface FileUploadService {
      */
     String uploadEditorImage(MultipartFile file);
 
+    /** 기존 에디터 이미지 파일(url이 가리키는 파일)을 같은 파일명 그대로 새 내용으로 덮어쓴다. */
+    void overwriteEditorImage(String url, MultipartFile file);
+
+    /** 외부 이미지 URL을 서버에서 대신 받아온다 (브라우저가 CORS로 직접 못 받는 이미지를 이미지편집기에서 열기 위함). */
+    RemoteImage fetchRemoteImage(String url);
+
+    record RemoteImage(byte[] bytes, String contentType) {}
+
     /**
      * 로컬 File 객체(ZIP 해제된 이미지 등)를 에디터 이미지로 업로드하고 URL을 반환한다.
      */

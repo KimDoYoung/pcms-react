@@ -9,6 +9,7 @@ import { Button } from '@/shared/components/ui/button'
 import StarRating from '@/shared/components/StarRating'
 import type { MovieReviewAdjacentDto, MovieReviewDto } from '@/domain/movie/types/movie'
 import { Pencil, Trash2, List, ChevronLeft, ChevronRight, ArrowUp } from 'lucide-react'
+import { useHotkey } from '@/shared/hooks/useHotkey'
 
 export default function MovieReviewViewPage() {
   const navigate = useNavigate()
@@ -55,6 +56,9 @@ export default function MovieReviewViewPage() {
     fetchAdjacent()
   }, [id, searchParams])
 
+  const goEdit = () => navigate(`/movie/review/${id}/edit`)
+  useHotkey('e', goEdit, { enabled: !!data })
+
   function goTo(targetId: number | null) {
     if (targetId == null) return
     navigate(`/movie/review/${targetId}/view${searchQuery ? `?${searchQuery}` : ''}`)
@@ -93,7 +97,7 @@ export default function MovieReviewViewPage() {
         >
           다음 <ChevronRight className="w-4 h-4 ml-1" />
         </Button>
-        <Button variant="action" size="pill" onClick={() => navigate(`/movie/review/${id}/edit`)}>
+        <Button variant="action" size="pill" onClick={goEdit} title="수정 (E)">
           <Pencil className="w-4 h-4 mr-1" /> 수정
         </Button>
         <Button variant="delete" size="pill" onClick={handleDelete}>
