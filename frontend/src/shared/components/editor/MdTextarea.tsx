@@ -1,9 +1,13 @@
 /**
  * 목적: 마크다운 본문을 편집하는 textarea. 서식 삽입/변환, 우클릭 컨텍스트 메뉴(2열 그리드,
- *       화면 경계 자동 보정, 이모지/상용구/이미지삽입/미디어삽입/한자변환, 모든 서식/태그 제거,
- *       글자색·배경색 스와치 포함), 단축키,
+ *       화면 경계 자동 보정), 단축키,
  *       이미지 붙여넣기 업로드, 글머리기호/번호목록/인용구 Enter 자동 이어쓰기를 지원한다.
  *       상위 컴포넌트(MdSplitEditor)의 툴바가 ref를 통해 텍스트 삽입/서식 액션을 호출할 수 있다.
+ *
+ * 우클릭 메뉴는 우클릭한 위치에 맞는 항목만 보여준다.
+ *   - 이미지 문법(![..](..) 또는 <img>) 위: 주소 복사, 이미지편집기에서 편집, 이미지 삭제
+ *   - 글자를 영역 선택한 상태: Bold/Italic/Strike/Link, Bullet/Number/Quote, 표↔CSV, 한자변환, 모든 서식/태그 제거, 글자색·배경색
+ *   - 선택 없음(커서): Bullet/Number/Quote/Table, 이모지/상용구/이미지삽입/미디어삽입
  *
  * 사용법:
  *   const editorRef = useRef<MdTextareaHandle>(null)
@@ -39,6 +43,9 @@ import { uploadEditorImage, IMAGE_UPLOAD_ERROR_MESSAGE } from '@/shared/componen
 import { useMessage } from '@/shared/hooks/useMessage';
 import type { AssetType } from '@/domain/asset/types/asset';
 import { measureLineTops } from '@/lib/textareaLinePositions';
+import { findMarkdownImageAt } from '@/lib/markdownImageAt';
+import { copyTextToClipboard } from '@/lib/utils';
+import { useOpenInImageEditor } from '@/shared/hooks/useOpenInImageEditor';
 
 interface Props {
     value: string;
@@ -62,6 +69,9 @@ interface MenuPosition {
     visible: boolean;
 }
 
+// 우클릭한 대상. image면 이미지 문법 전체 범위와 주소를 기억한다.
+type MenuTarget = { kind: 'text' } | { kind: 'insert' } | { kind: 'image'; start: number; end: number; url: string };
+
 const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
     { value, onChange, onSave, onOpenMedia, onOpenAssetPicker, textareaRef: externalRef },
     ref,
@@ -69,6 +79,8 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
     const { showMessage } = useMessage();
     const [form, setForm] = useState({ content: value });
     const [menuPos, setMenuPos] = useState<MenuPosition>({ x: 0, y: 0, visible: false });
+    const [menuTarget, setMenuTarget] = useState<MenuTarget>({ kind: 'insert' });
+    const openInImageEditor = useOpenInImageEditor();
     const [hanjaOpen, setHanjaOpen] = useState(false);
     const [selectedWord, setSelectedWord] = useState('');
     const hanjaRangeRef = useRef<{ start: number; end: number } | null>(null);
@@ -419,8 +431,15 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
         e.preventDefault();
         // position: fixed 는 viewport 기준이므로 스크롤량이 더해지는 pageX/pageY 대신 clientX/clientY 를 써야 한다.
         // (pageX/pageY를 쓰면 페이지가 스크롤된 상태에서 메뉴가 화면 밖으로 밀려나 보이지 않았다.)
+        // 브라우저는 우클릭(mousedown) 때 캐럿을 클릭 위치로 옮기므로 이 시점의 선택 범위로 대상을 판정한다.
+        const textarea = e.currentTarget as HTMLTextAreaElement;
+        const { selectionStart: start, selectionEnd: end } = textarea;
+        const image = findMarkdownImageAt(form.content, start, end);
+        setMenuTarget(image ? { kind: 'image', ...image } : start === end ? { kind: 'insert' } : { kind: 'text' });
         setMenuPos({ x: e.clientX, y: e.clientY, visible: true });
     };
+
+    const closeMenu = () => setMenuPos((prev) => ({ ...prev, visible: false }));
 
     const handleKeydown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         const textarea = e.currentTarget;
@@ -646,58 +665,7 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
         }
     };
 
-    const contextMenuItems: EditorContextMenuEntry[] = [
-        { label: 'Bold', shortcut: 'Ctrl+B', onClick: () => handleAction('bold') },
-        { label: 'Italic', shortcut: 'Ctrl+I', onClick: () => handleAction('italic') },
-        { label: 'Strike', shortcut: 'Ctrl+Shift+S', onClick: () => handleAction('strike') },
-        { label: 'Link', shortcut: 'Ctrl+L', onClick: () => handleAction('link') },
-        { divider: true },
-        { label: 'Bullet List', shortcut: 'Ctrl+0', onClick: () => handleAction('bullet') },
-        { label: 'Number List', shortcut: 'Ctrl+9', onClick: () => handleAction('number') },
-        { label: 'Quote', shortcut: 'Ctrl+8', onClick: () => handleAction('quote') },
-        { label: 'Table', shortcut: 'Ctrl+,', onClick: () => handleAction('table') },
-        { divider: true },
-        {
-            label: '이모지',
-            shortcut: 'Ctrl+1',
-            onClick: () => {
-                onOpenAssetPicker?.('EMOJI', { x: menuPos.x, y: menuPos.y });
-                setMenuPos((prev) => ({ ...prev, visible: false }));
-            },
-        },
-        {
-            label: '상용구',
-            shortcut: 'Ctrl+3',
-            onClick: () => {
-                onOpenAssetPicker?.('PHRASE', { x: menuPos.x, y: menuPos.y });
-                setMenuPos((prev) => ({ ...prev, visible: false }));
-            },
-        },
-        {
-            label: '이미지 삽입',
-            shortcut: 'Ctrl+5',
-            onClick: () => {
-                openImageFilePicker();
-                setMenuPos((prev) => ({ ...prev, visible: false }));
-            },
-        },
-        {
-            label: '미디어 삽입',
-            shortcut: 'Ctrl+Shift+V',
-            onClick: () => {
-                onOpenMedia?.();
-                setMenuPos((prev) => ({ ...prev, visible: false }));
-            },
-        },
-        {
-            label: '한자 변환',
-            onClick: () => {
-                handleHanjaClick();
-                setMenuPos((prev) => ({ ...prev, visible: false }));
-            },
-        },
-        { label: '모든 서식/태그 제거', onClick: () => handleAction('clear-all-tags') },
-        { divider: true },
+    const colorItems: EditorContextMenuEntry[] = [
         {
             custom: true,
             content: (
@@ -723,6 +691,118 @@ const MdTextarea = forwardRef<MdTextareaHandle, Props>(function MdTextarea(
             ),
         },
     ];
+
+    const textItems: EditorContextMenuEntry[] = [
+        { label: 'Bold', shortcut: 'Ctrl+B', onClick: () => handleAction('bold') },
+        { label: 'Italic', shortcut: 'Ctrl+I', onClick: () => handleAction('italic') },
+        { label: 'Strike', shortcut: 'Ctrl+Shift+S', onClick: () => handleAction('strike') },
+        { label: 'Link', shortcut: 'Ctrl+L', onClick: () => handleAction('link') },
+        { divider: true },
+        { label: 'Bullet List', shortcut: 'Ctrl+0', onClick: () => handleAction('bullet') },
+        { label: 'Number List', shortcut: 'Ctrl+9', onClick: () => handleAction('number') },
+        { label: 'Quote', shortcut: 'Ctrl+8', onClick: () => handleAction('quote') },
+        { label: '표↔CSV', shortcut: 'Ctrl+,', onClick: () => handleAction('table') },
+        {
+            label: '한자 변환',
+            onClick: () => {
+                handleHanjaClick();
+                closeMenu();
+            },
+        },
+        { label: '모든 서식/태그 제거', onClick: () => handleAction('clear-all-tags') },
+        { divider: true },
+        ...colorItems,
+    ];
+
+    const insertItems: EditorContextMenuEntry[] = [
+        { label: 'Bullet List', shortcut: 'Ctrl+0', onClick: () => handleAction('bullet') },
+        { label: 'Number List', shortcut: 'Ctrl+9', onClick: () => handleAction('number') },
+        { label: 'Quote', shortcut: 'Ctrl+8', onClick: () => handleAction('quote') },
+        { label: 'Table', shortcut: 'Ctrl+,', onClick: () => handleAction('table') },
+        { divider: true },
+        {
+            label: '이모지',
+            shortcut: 'Ctrl+1',
+            onClick: () => {
+                onOpenAssetPicker?.('EMOJI', { x: menuPos.x, y: menuPos.y });
+                closeMenu();
+            },
+        },
+        {
+            label: '상용구',
+            shortcut: 'Ctrl+3',
+            onClick: () => {
+                onOpenAssetPicker?.('PHRASE', { x: menuPos.x, y: menuPos.y });
+                closeMenu();
+            },
+        },
+        {
+            label: '이미지 삽입',
+            shortcut: 'Ctrl+5',
+            onClick: () => {
+                openImageFilePicker();
+                closeMenu();
+            },
+        },
+        {
+            label: '미디어 삽입',
+            shortcut: 'Ctrl+Shift+V',
+            onClick: () => {
+                onOpenMedia?.();
+                closeMenu();
+            },
+        },
+    ];
+
+    function buildImageItems(target: { start: number; end: number; url: string }): EditorContextMenuEntry[] {
+        return [
+            {
+                label: '주소 복사',
+                onClick: () => {
+                    closeMenu();
+                    copyTextToClipboard(target.url)
+                        .then(() => showMessage('이미지 주소가 복사되었습니다.', 'success'))
+                        .catch(() => showMessage('주소 복사에 실패했습니다.', 'error'));
+                },
+            },
+            ...(openInImageEditor
+                ? [{
+                    label: '이미지편집기에서 편집',
+                    onClick: () => {
+                        closeMenu();
+                        openInImageEditor(target.url);
+                    },
+                }]
+                : []),
+            { divider: true },
+            {
+                label: '이미지 삭제',
+                onClick: () => {
+                    closeMenu();
+                    const textarea = textareaRef.current;
+                    if (!textarea) return;
+                    // 'delete' 명령으로 지워야 네이티브 undo(Ctrl+Z)로 되살릴 수 있다
+                    textarea.focus();
+                    textarea.setSelectionRange(target.start, target.end);
+                    let deleted = false;
+                    try {
+                        deleted = document.execCommand('delete');
+                    } catch {
+                        deleted = false;
+                    }
+                    if (!deleted) updateContent(textarea, target.start, target.end, '', 0, 0);
+                },
+            },
+        ];
+    }
+
+    const contextMenuItems: EditorContextMenuEntry[] = !menuPos.visible
+        ? []
+        : menuTarget.kind === 'image'
+        ? buildImageItems(menuTarget)
+        : menuTarget.kind === 'text'
+        ? textItems
+        : insertItems;
 
     return (
         <div className="relative w-full flex-1 flex flex-col">

@@ -119,6 +119,16 @@
         LIMIT #{size} OFFSET #{skip}
     </select>
 
+    <select id="selectRecentPosts" resultType="kr.co.kalpa.pcms.domain.board.dto.PostSearchResultDto">
+        SELECT p.id, p.board_id AS boardId, b.board_name_kor AS boardNameKor, b.content_type AS contentType,
+               p.title, p.base_ymd AS baseYmd, p.is_public AS isPublic,
+               p.created_at AS createdAt, p.updated_at AS updatedAt
+        FROM cms.posts p
+        JOIN cms.boards b ON b.id = p.board_id
+        ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="countSearchPosts" resultType="int">
         SELECT count(*)
         FROM cms.posts p

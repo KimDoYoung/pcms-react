@@ -5,6 +5,7 @@ import kr.co.kalpa.pcms.common.security.UrlSigner;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -26,8 +27,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
         String editorImagesDir = fileProperties.getUpload().getEditorImagesDir();
         String absolutePath = Paths.get(editorImagesDir).toAbsolutePath().normalize().toString();
 
+        // 이미지편집기가 같은 파일명으로 덮어쓸 수 있으므로 브라우저가 매번 재검증(ETag/Last-Modified → 대개 304)하게 한다
         registry.addResourceHandler("/editor-images/**")
-                .addResourceLocations("file:" + absolutePath + "/");
+                .addResourceLocations("file:" + absolutePath + "/")
+                .setCacheControl(CacheControl.noCache());
 
         String apnodeAbsolutePath = Paths.get(apnodeBaseDir).toAbsolutePath().normalize().toString();
         registry.addResourceHandler("/apnodes/**")

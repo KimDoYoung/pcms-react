@@ -122,6 +122,77 @@ public class FileUploadServiceImpl implements FileUploadService {
             throw new UncheckedIOException("에디터 단일 이미지 업로드 실패", e);
         }
     }
+    // url 중 /editor-images/ 뒤의 상대경로. uploadEditorImage가 만드는 yyyy/MM/dd/<이름>.<확장자> 형태만 허용한다
+    private static final Pattern EDITOR_IMAGE_REL_PATH =
+            Pattern.compile("/editor-images/(\\d{4}/\\d{2}/\\d{2}/[0-9A-Za-z_-]+\\.[A-Za-z0-9]+)$");
+
+    @Override
+    public void overwriteEditorImage(String url, MultipartFile file) {
+        if (!StringUtils.hasText(url) || file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("url과 file은 필수입니다.");
+        }
+        String mimeType = file.getContentType();
+        if (mimeType == null || !mimeType.startsWith("image/")) {
+            throw new IllegalArgumentException("이미지 파일만 저장할 수 있습니다.");
+        }
+        String path;
+        try {
+            path = java.net.URI.create(url.trim()).getPath();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("잘못된 이미지 주소입니다.");
+        }
+        Matcher m = EDITOR_IMAGE_REL_PATH.matcher(path == null ? "" : path);
+        if (!m.find()) {
+            throw new IllegalArgumentException("에디터 이미지 주소가 아닙니다.");
+        }
+        Path baseDir = Paths.get(fileProperties.getUpload().getEditorImagesDir()).toAbsolutePath().normalize();
+        Path target = baseDir.resolve(m.group(1)).normalize();
+        if (!target.startsWith(baseDir) || !Files.isRegularFile(target)) {
+            throw new IllegalArgumentException("덮어쓸 원본 이미지가 없습니다.");
+        }
+        try {
+            // 같은 폴더의 임시 파일에 먼저 쓰고 교체해, 쓰는 도중 읽히는 반쪽짜리 이미지가 없도록 한다
+            Path tmp = Files.createTempFile(target.getParent(), ".overwrite-", ".tmp");
+            file.transferTo(tmp);
+            Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            log.info("에디터 이미지 덮어쓰기: {} ({} bytes)", target, file.getSize());
+        } catch (IOException e) {
+            throw new UncheckedIOException("에디터 이미지 덮어쓰기 실패", e);
+        }
+    }
+
+    @Override
+    public RemoteImage fetchRemoteImage(String url) {
+        if (!StringUtils.hasText(url) || !url.matches("(?i)^https?://.+")) {
+            throw new IllegalArgumentException("http(s) 주소만 가져올 수 있습니다.");
+        }
+        try {
+            // 서버 내부망을 대신 조회하는 통로가 되지 않도록 사설/루프백 주소는 막는다
+            String host = java.net.URI.create(url).getHost();
+            for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
+                if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
+                        || addr.isAnyLocalAddress()) {
+                    throw new IllegalArgumentException("내부 주소는 가져올 수 없습니다.");
+                }
+            }
+            org.jsoup.Connection.Response response = Jsoup.connect(url)
+                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .ignoreContentType(true)
+                    .maxBodySize(30 * 1024 * 1024)
+                    .timeout(10000)
+                    .execute();
+            String contentType = response.contentType();
+            if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+                throw new IllegalArgumentException("이미지 주소가 아닙니다.");
+            }
+            return new RemoteImage(response.bodyAsBytes(), contentType);
+        } catch (IOException e) {
+            throw new UncheckedIOException("이미지 가져오기 실패: " + url, e);
+        }
+    }
+
     @Override
     public Long saveAttachment(MultipartFile file) {
         String orgName = StringUtils.hasText(file.getOriginalFilename())

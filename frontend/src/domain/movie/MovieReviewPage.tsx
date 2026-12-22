@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useCallback } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import { AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
-import type { ColDef, GridReadyEvent, IDatasource, IGetRowsParams, GridApi, ICellRendererParams } from 'ag-grid-community';
+import type { ColDef, GridReadyEvent, IDatasource, IGetRowsParams, GridApi, ICellRendererParams, PaginationChangedEvent } from 'ag-grid-community';
 import { useNavigate } from 'react-router-dom';
 import { Globe, X } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
@@ -15,26 +15,34 @@ import StarRating from '@/shared/components/StarRating';
 import StarRatingInput from '@/shared/components/StarRatingInput';
 import { CountrySelectPanel } from '@/shared/components/CountrySelectPanel';
 import { COUNTRY_EMOJI_MAP } from '@/shared/data/countries';
+import { useListStateStore } from '@/shared/store/listStateStore';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 const PAGE_SIZE = 10;
+const LIST_STATE_KEY = 'movie-review';
+const EMPTY_SEARCH: MovieReviewSearchDto = { keyword: '', minLvl: undefined, nara: '', year: '' };
+
+interface MovieReviewListState {
+  search: MovieReviewSearchDto;
+  page: number;      // 0-based (AG Grid 기준)
+  pageSize: number;
+}
 
 /**
  * MovieReviewPage 컴포넌트
  * 용도: 영화 감상평(Review) 데이터를 AG Grid의 Infinite Row Model을 사용하여 내장 페이징과 함께 표시함
+ *       보기/수정 화면에 다녀와도 마지막으로 찾은 검색조건·페이지·페이지 크기를 listStateStore로 복원함
  */
 const MovieReviewPage = () => {
   const navigate = useNavigate();
   const { showMessage } = useMessage();
   const gridApiRef = useRef<GridApi | null>(null);
   const [showCountryPanel, setShowCountryPanel] = useState(false);
-  const [searchParams, setSearchParams] = useState<MovieReviewSearchDto>({
-    keyword: '',
-    minLvl: undefined,
-    nara: '',
-    year: '',
-  });
+  // 목록으로 돌아왔을 때 복원할 값. 마운트 시점 한 번만 읽는다.
+  const [restored] = useState(() => useListStateStore.getState().get<MovieReviewListState>(LIST_STATE_KEY));
+  const pendingPageRef = useRef<number>(restored?.page ?? 0);
+  const [searchParams, setSearchParams] = useState<MovieReviewSearchDto>(restored?.search ?? EMPTY_SEARCH);
 
   const dataSource: IDatasource = useMemo(() => ({
     getRows: async (params: IGetRowsParams) => {
@@ -44,6 +52,12 @@ const MovieReviewPage = () => {
           params: { ...searchParams, page, size: PAGE_SIZE }
         });
         params.successCallback(response.dtoList, response.total);
+        // 복원할 페이지가 있으면 첫 블록을 받아 전체 건수를 안 뒤에 이동한다 (그 전에는 페이지 수를 몰라 이동 불가)
+        if (pendingPageRef.current > 0) {
+          const target = pendingPageRef.current;
+          pendingPageRef.current = 0;
+          setTimeout(() => gridApiRef.current?.paginationGoToPage(target), 0);
+        }
       } catch (e) {
         console.error('Fetch error', e);
         params.failCallback();
@@ -57,11 +71,23 @@ const MovieReviewPage = () => {
   };
 
   const handleSearch = () => {
+    pendingPageRef.current = 0;
+    useListStateStore.getState().patch<MovieReviewListState>(LIST_STATE_KEY, { search: searchParams, page: 0 });
     gridApiRef.current?.setGridOption('datasource', dataSource);
   };
 
   const handleReset = () => {
-    setSearchParams({ keyword: '', minLvl: undefined, nara: '', year: '' });
+    setSearchParams(EMPTY_SEARCH);
+  };
+
+  const onPaginationChanged = (e: PaginationChangedEvent) => {
+    // 복원 이동 전(첫 로드)의 0페이지 이벤트가 저장된 페이지를 덮어쓰지 않도록 대기 중에는 기록하지 않는다
+    if (pendingPageRef.current > 0) return;
+    if (!e.newPage && !e.newPageSize && !e.newData) return;
+    useListStateStore.getState().patch<MovieReviewListState>(LIST_STATE_KEY, {
+      page: e.api.paginationGetCurrentPage(),
+      pageSize: e.api.paginationGetPageSize(),
+    });
   };
 
   const buildViewQuery = useCallback(() => {
@@ -238,10 +264,11 @@ const MovieReviewPage = () => {
               columnDefs={columnDefs}
               rowModelType="infinite"
               pagination={true}
-              paginationPageSize={PAGE_SIZE}
+              paginationPageSize={restored?.pageSize ?? PAGE_SIZE}
               paginationPageSizeSelector={[10, 20, 50, 100]}
               cacheBlockSize={PAGE_SIZE}
               onGridReady={onGridReady}
+              onPaginationChanged={onPaginationChanged}
               domLayout="autoHeight"
             />
           </div>

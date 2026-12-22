@@ -30,7 +30,8 @@ export const COUNTRIES: Country[] = [
   { name: '덴마크', emoji: '🇩🇰' },
   { name: '러시아', emoji: '🇷🇺' },
   { name: '스페인', emoji: '🇪🇸' },
-  { name: '아르헨티나', emoji: '🇦🇷' }
+  { name: '아르헨티나', emoji: '🇦🇷' },
+  { name: '남아프리카공화국', emoji: '🇿🇦' }
 ];
 
 export const COUNTRY_EMOJI_MAP = new Map<string, string>(

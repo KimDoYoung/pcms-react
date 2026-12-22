@@ -7,7 +7,10 @@ import kr.co.kalpa.pcms.domain.board.service.PostService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -26,5 +29,11 @@ public class PostSearchController {
     public ResponseEntity<PageResponseDto<PostSearchResultDto>> search(PostTotalSearchDto searchDto) {
         log.info("search posts: {}", searchDto);
         return ResponseEntity.ok(postService.search(searchDto));
+    }
+
+    /** 최근 수정한 게시글 (상단 게시판 메뉴의 '최근 수정' 바로가기용) */
+    @GetMapping("/boards/posts/recent")
+    public ResponseEntity<List<PostSearchResultDto>> recent(@RequestParam(defaultValue = "5") int limit) {
+        return ResponseEntity.ok(postService.getRecentPosts(limit));
     }
 }

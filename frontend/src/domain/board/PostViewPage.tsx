@@ -2,6 +2,7 @@
  * 1. 목적(용도):
  *    특정 게시글의 상세 정보(제목, 작성자, 작성일, 조회수, 공개여부, 본문, 첨부파일)를 조회하고,
  *    수정, 삭제, PDF 저장, 링크 복사 및 이전 검색 조건이 보존된 목록 복귀 기능을 제공하는 페이지.
+ *    'e' 키를 누르면 수정 화면으로 이동한다.
  *    navigation state의 backPath가 있으면(예: 통합검색에서 진입) '목록' 복귀 시 그 경로로 돌아간다.
  *
  * 2. 사용법:
@@ -27,6 +28,7 @@ import { useMessage } from '@/shared/hooks/useMessage'
 import { Button } from '@/shared/components/ui/button'
 import { Link2 } from 'lucide-react'
 import { exportPostToPdf } from '@/lib/pdfExporter'
+import { useHotkey } from '@/shared/hooks/useHotkey'
 
 export default function PostViewPage() {
   const { id } = useTabParams<{ id: string }>()
@@ -112,6 +114,14 @@ export default function PostViewPage() {
     }
   }
 
+  const editState = {
+    boardId,
+    backSearch: stateBackSearch ?? (listPath.includes('?') ? listPath.slice(listPath.indexOf('?')) : undefined),
+    backPath: stateBackPath,
+  }
+  const goEdit = () => { if (post) navigate(`/posts/${post.id}/edit`, { state: editState }) }
+  useHotkey('e', goEdit, { enabled: !!post })
+
   if (isLoading) {
     return <div className="min-h-screen bg-gray-50"><Toolbar /><p className="text-center py-20 text-gray-400">불러오는 중...</p></div>
   }
@@ -120,11 +130,6 @@ export default function PostViewPage() {
   }
 
   const contentType = board?.contentType ?? 'html'
-  const editState = {
-    boardId,
-    backSearch: stateBackSearch ?? (listPath.includes('?') ? listPath.slice(listPath.indexOf('?')) : undefined),
-    backPath: stateBackPath,
-  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -165,7 +170,7 @@ export default function PostViewPage() {
             <ButtonsOfView
               onPdf={handleExportPdf}
               pdfLoading={isExportingPdf}
-              onEdit={() => navigate(`/posts/${post.id}/edit`, { state: editState })}
+              onEdit={goEdit}
               onDelete={handleDelete}
               onList={() => navigate(listPath)}
             />
@@ -188,7 +193,7 @@ export default function PostViewPage() {
         <ButtonsOfView
           onPdf={handleExportPdf}
           pdfLoading={isExportingPdf}
-          onEdit={() => navigate(`/posts/${post.id}/edit`, { state: editState })}
+          onEdit={goEdit}
           onDelete={handleDelete}
           onList={() => navigate(listPath)}
         />

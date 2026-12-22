@@ -7,6 +7,7 @@ import TextItemInput from './TextItemInput'
 import { getDistanceToSegment, getTextBounds, drawArrow, drawOrthogonalArrow, drawSelectionHandles, createRoundedRectPath } from './canvasDrawHelpers'
 import { loadImageFromFile } from './fileHelpers'
 import { copyTextToClipboard } from '@/lib/utils'
+import { extractImageUrlFromClipboard, fetchImageAsFile, isEditorImageUrl, notifyImageReplaced, stripImageUrl } from '@/lib/editorImage'
 import { getItemEdgeBounds, shiftItemX, shiftItemY, offsetItemForCrop, isItemWithinCropBounds, getItemsContentBounds } from './itemGeometry'
 import { addHighlighterPoint, buildHighlighterItem, drawHighlighter, drawHighlighterPath, hitTestHighlighter } from './highlighter'
 
@@ -24,6 +25,7 @@ import FloatingPropertyPanel from './FloatingPropertyPanel'
 import WorkHistory from './WorkHistory'
 import ImageEditorFooter from './ImageEditorFooter'
 import BlankImageDialog from './BlankImageDialog'
+import ImageUrlDialog from './ImageUrlDialog'
 
 // 아이템의 중심점 계산 (width/height 미보유 타입은 x,y 자체가 중심점으로 취급됨)
 function getItemCenter(item: CanvasItem): { cx: number; cy: number } {
@@ -35,6 +37,7 @@ function getItemCenter(item: CanvasItem): { cx: number; cy: number } {
 import { SYSTEM_ITEM_DEFAULTS } from './image_items_defaults'
 import type { StyleConfig, WorkStyleConfig } from './image_items_defaults'
 import { useMessage } from '@/shared/hooks/useMessage'
+import { useImageEditRequestStore } from '@/shared/store/imageEditRequestStore'
 
 
 const ActionImageEditor: React.FC = () => {
@@ -44,6 +47,10 @@ const ActionImageEditor: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [blankDialogOpen, setBlankDialogOpen] = useState(false)
+  const [urlDialogOpen, setUrlDialogOpen] = useState(false)
+  // 에디터 이미지(/editor-images/...)를 열었을 때 그 원본 주소. 있으면 '원본에 덮어쓰기'로 같은 파일에 저장한다.
+  const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null)
+  const [overwriting, setOverwriting] = useState(false)
   
   // 에디터 상태
   const [activeTool, setActiveTool] = useState<'pointer' | 'circle-number' | 'box' | 'text' | 'crop' | 'arrow' | 'orthogonal-arrow' | 'symbol' | 'block-arrow-stamp' | 'callout' | 'highlighter'>('pointer')
@@ -1672,6 +1679,7 @@ const ActionImageEditor: React.FC = () => {
     }
 
     setItems([])
+    setSourceImageUrl(null)
     setBgImage(null)
     setBgImageSrc('')
     setBaseBgImage(null)
@@ -1739,7 +1747,7 @@ const ActionImageEditor: React.FC = () => {
   }
 
   // 이미지 최초 로딩 시 백엔드 자동 임시저장 수행
-  const autoSaveOnImageLoad = useCallback(async (_img: HTMLImageElement, dataUrl: string) => {
+  const autoSaveOnImageLoad = useCallback(async (_img: HTMLImageElement, dataUrl: string, sourceUrl: string | null) => {
     setSavingWork(true)
     try {
       const prefix = getDefaultEditorTitle()
@@ -1754,6 +1762,7 @@ const ActionImageEditor: React.FC = () => {
         items: [],
         circleCounter: 1,
         physicalUrl: '',
+        sourceImageUrl: sourceUrl,
         imageScale: 1.0, // 추가
         ...buildWorkStyleConfig(),
         arrowHeadSize
@@ -1784,7 +1793,8 @@ const ActionImageEditor: React.FC = () => {
   }, [historyList, buildWorkStyleConfig, arrowHeadSize, saveImageWork, buildImageWorkPayload, showSaveMessage, fetchHistory])
 
   // loadImage 두 분기(리사이즈됨/안됨) 공용 후처리: 배경이미지 반영 + 편집상태 초기화 + lastSavedState 갱신
-  const applyLoadedImage = useCallback((img: HTMLImageElement, dataUrl: string) => {
+  const applyLoadedImage = useCallback((img: HTMLImageElement, dataUrl: string, sourceUrl: string | null = null) => {
+    setSourceImageUrl(sourceUrl)
     setBgImage(img)
     setBgImageSrc(dataUrl)
     setBaseBgImage(img)
@@ -1819,7 +1829,7 @@ const ActionImageEditor: React.FC = () => {
     })
 
     // 이미지 로드 완료 시점 자동 임시저장 실행
-    autoSaveOnImageLoad(img, dataUrl)
+    autoSaveOnImageLoad(img, dataUrl, sourceUrl)
   }, [buildStyleConfig, autoSaveOnImageLoad])
 
   // 이미지 파일을 HTMLImageElement로 로드 및 비율 유지 축소 리사이징
@@ -1828,6 +1838,29 @@ const ActionImageEditor: React.FC = () => {
     const { img, dataUrl } = await loadImageFromFile(file)
     applyLoadedImage(img, dataUrl)
   }, [applyLoadedImage])
+
+  // URL의 이미지를 새 작업으로 연다. 에디터 이미지면 원본 주소를 기억해 덮어쓰기 저장을 가능하게 한다.
+  const openImageUrl = useCallback(async (url: string): Promise<boolean> => {
+    try {
+      const file = await fetchImageAsFile(url)
+      const { img, dataUrl } = await loadImageFromFile(file)
+      applyLoadedImage(img, dataUrl, isEditorImageUrl(url) ? stripImageUrl(url) : null)
+      return true
+    } catch (err) {
+      console.error('URL 이미지 불러오기 실패:', err)
+      showMessage('이미지를 불러오지 못했습니다. 주소를 확인해 주세요.', 'error')
+      return false
+    }
+  }, [applyLoadedImage, showMessage])
+
+  // 에디터 우클릭 메뉴 '이미지편집기에서 편집'으로 넘어온 이미지 열기 (이 탭이 이미 떠 있어도 스토어 변경으로 받는다)
+  const editRequest = useImageEditRequestStore((st) => st.pending)
+  useEffect(() => {
+    if (!editRequest) return
+    useImageEditRequestStore.getState().clear()
+    if (isDirty && !window.confirm('저장되지 않은 변경 사항이 있습니다. 정말 에디터의 이미지를 새로 여시겠습니까?')) return
+    void openImageUrl(editRequest.url)
+  }, [editRequest, isDirty, openImageUrl])
 
   // 클립보드 Paste 처리
   useEffect(() => {
@@ -1853,7 +1886,24 @@ const ActionImageEditor: React.FC = () => {
         }
       }
 
-      // 2순위: 이미지 없으면 복사된 아이템 붙여넣기 (Ctrl+C로 저장된 것)
+      // 2순위: HTML 에디터에서 Ctrl+C 한 이미지(<img> HTML 또는 이미지 주소) → 그 원본 이미지를 연다
+      const pastedUrl = extractImageUrlFromClipboard(e.clipboardData)
+      if (pastedUrl) {
+        e.preventDefault()
+        if (!bgImage) {
+          void openImageUrl(pastedUrl)
+        } else if (window.confirm('붙여넣은 이미지를 새 작업으로 여시겠습니까?\n(취소: 현재 이미지 위에 추가)')) {
+          if (isDirty && !window.confirm('저장되지 않은 변경 사항이 있습니다. 그래도 새 이미지를 여시겠습니까?')) return
+          void openImageUrl(pastedUrl)
+        } else {
+          fetchImageAsFile(pastedUrl)
+            .then((file) => addSubImage(file))
+            .catch(() => showMessage('이미지를 불러오지 못했습니다.', 'error'))
+        }
+        return
+      }
+
+      // 3순위: 이미지 없으면 복사된 아이템 붙여넣기 (Ctrl+C로 저장된 것)
       if (!bgImage) return
       const copiedStr = localStorage.getItem('pcms_copied_item')
       if (!copiedStr) return
@@ -1876,7 +1926,7 @@ const ActionImageEditor: React.FC = () => {
 
     window.addEventListener('paste', handlePaste)
     return () => window.removeEventListener('paste', handlePaste)
-  }, [bgImage, zoom, items, addSubImage, loadImage, pushToUndo])
+  }, [bgImage, zoom, items, addSubImage, loadImage, pushToUndo, openImageUrl, isDirty, showMessage])
 
   // 캔버스 마우스 상대 좌표 스케일링 계산 함수
   const getCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -3235,6 +3285,7 @@ const ActionImageEditor: React.FC = () => {
         items: items,
         circleCounter: circleCounter,
         physicalUrl: generatedImageUrl, // 물리 url이 이미 생성된 상태면 함께 저장
+        sourceImageUrl, // 덮어쓰기 대상 원본(에디터 이미지) 주소
         imageScale: imageScale, // 추가
         ...buildWorkStyleConfig(),
         arrowHeadSize // 화살머리 크기 영구 귀속 저장 연동
@@ -3265,7 +3316,7 @@ const ActionImageEditor: React.FC = () => {
     } finally {
       setSavingWork(false)
     }
-  }, [bgImage, showMessage, editorTitle, historyList, bgImageSrc, items, circleCounter, generatedImageUrl, imageScale, buildWorkStyleConfig, arrowHeadSize, saveImageWork, buildImageWorkPayload, showSaveMessage, fetchHistory])
+  }, [bgImage, showMessage, editorTitle, historyList, bgImageSrc, items, circleCounter, generatedImageUrl, sourceImageUrl, imageScale, buildWorkStyleConfig, arrowHeadSize, saveImageWork, buildImageWorkPayload, showSaveMessage, fetchHistory])
 
   // Ctrl + S 임시저장 단축키 리스너
   useEffect(() => {
@@ -3328,6 +3379,7 @@ const ActionImageEditor: React.FC = () => {
                 items: items,
                 circleCounter: circleCounter,
                 physicalUrl: res.url,
+                sourceImageUrl,
                 ...buildWorkStyleConfig(),
                 arrowHeadSize // 화살머리 크기 영구 귀속 저장 연동
               }
@@ -3358,6 +3410,55 @@ const ActionImageEditor: React.FC = () => {
         }
       }, 'image/png')
     }, 100)
+  }
+
+  // 원본(에디터 이미지) 파일을 현재 편집본으로 덮어쓴다. 파일명이 그대로라 글 속 <img src>는 고칠 필요 없이 바뀐다.
+  const handleOverwriteSource = () => {
+    const canvas = canvasRef.current
+    if (!canvas || !bgImage || !sourceImageUrl) return
+    if (!window.confirm('원본 이미지 파일을 지금 편집한 이미지로 덮어씁니다.\n이 이미지를 쓰는 모든 글에 반영되며 되돌릴 수 없습니다. 계속할까요?')) return
+
+    // 선택 핸들이 같이 저장되지 않도록 선택 해제 후 다시 그려질 시간을 둔다 (handleGenerateUrl과 동일)
+    setSelectedItemId(null)
+    setActiveTool('pointer')
+    setOverwriting(true)
+
+    // 확장자와 같은 형식으로 인코딩 (gif/bmp 등은 png로 저장해도 브라우저가 내용으로 판별해 표시함)
+    const ext = sourceImageUrl.split('.').pop()?.toLowerCase() ?? 'png'
+    const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png'
+
+    setTimeout(() => {
+      canvas.toBlob(async (blob) => {
+        if (!blob) {
+          setOverwriting(false)
+          showMessage('이미지를 만들지 못했습니다.', 'error')
+          return
+        }
+        try {
+          const formData = new FormData()
+          formData.append('url', sourceImageUrl)
+          formData.append('file', new File([blob], `overwrite.${ext}`, { type: mime }))
+          await apiClient.post('/files/editor-image/overwrite', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          })
+          notifyImageReplaced(sourceImageUrl)
+          showSaveMessage('원본 이미지를 덮어썼습니다. 열려 있는 글의 이미지도 바뀌었습니다.', 'success')
+        } catch (err) {
+          console.error('원본 덮어쓰기 실패:', err)
+          showSaveMessage('원본 이미지 덮어쓰기에 실패했습니다.', 'error')
+        } finally {
+          setOverwriting(false)
+        }
+      }, mime, 0.92)
+    }, 100)
+  }
+
+  // URL로 열기 - 업로드와 같이 현재 작업을 대체하므로 같은 확인을 거친다
+  const handleOpenUrlClick = () => {
+    if (isDirty && !window.confirm('저장되지 않은 변경 사항이 있습니다. 정말 다른 이미지를 여시겠습니까?')) {
+      return
+    }
+    setUrlDialogOpen(true)
   }
 
   // 생성된 이미지 URL을 클립보드에 복사
@@ -3484,6 +3585,8 @@ const ActionImageEditor: React.FC = () => {
         } else {
           setGeneratedImageUrl('')
         }
+
+        setSourceImageUrl(isEditorImageUrl(data.sourceImageUrl) ? data.sourceImageUrl : null)
 
         // 현재 작업 중인 이력 ID 세팅
         setActiveHistoryId(work.id)
@@ -3990,6 +4093,15 @@ const ActionImageEditor: React.FC = () => {
                 >
                   바탕 이미지로 시작
                 </button>
+                <button
+                  onClick={handleOpenUrlClick}
+                  className="mt-2 px-4 py-2 bg-white hover:bg-gray-100 text-gray-600 border border-gray-200 rounded-md text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                  URL로 열기
+                </button>
+                <p className="mt-3 text-[11px] text-gray-400 max-w-sm leading-relaxed">
+                  일지·게시판 HTML 에디터에서 이미지를 클릭하고 <kbd className="px-1 py-0.5 bg-slate-100 border rounded font-mono text-[10px]">Ctrl + C</kbd> → 여기서 <kbd className="px-1 py-0.5 bg-slate-100 border rounded font-mono text-[10px]">Ctrl + V</kbd> 하면 그 원본 이미지를 편집하고 덮어쓸 수 있습니다.
+                </p>
               </div>
             )}
 
@@ -4182,7 +4294,13 @@ const ActionImageEditor: React.FC = () => {
         <BlankImageDialog
           open={blankDialogOpen}
           onClose={() => setBlankDialogOpen(false)}
-          onCreate={applyLoadedImage}
+          onCreate={(img, dataUrl) => applyLoadedImage(img, dataUrl)}
+        />
+
+        <ImageUrlDialog
+          open={urlDialogOpen}
+          onClose={() => setUrlDialogOpen(false)}
+          onOpen={openImageUrl}
         />
 
         <ImageEditorFooter
@@ -4193,6 +4311,10 @@ const ActionImageEditor: React.FC = () => {
           generatedImageUrl={generatedImageUrl}
           onUploadClick={handleUploadClick}
           onBlankImageClick={handleBlankImageClick}
+          onOpenUrlClick={handleOpenUrlClick}
+          sourceImageUrl={sourceImageUrl}
+          overwriting={overwriting}
+          onOverwriteSource={handleOverwriteSource}
           onReset={handleResetToEmpty}
           onSaveToHistory={handleSaveToHistory}
           onGenerateUrl={handleGenerateUrl}

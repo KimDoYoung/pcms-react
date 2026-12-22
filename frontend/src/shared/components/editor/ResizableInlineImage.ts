@@ -22,9 +22,16 @@
  *   - 우측 하단 핸들을 드래그해 너비 조절 가능
  *   - NodeView update 및 destroy 생명주기 완비 (문서 외부 클릭 리스너 정리)
  *   - width/height 없이 viewBox만 있는 SVG가 크기 0으로 사라지는 크로미움 버그 보정
+ *   - 이미지를 클릭해 선택한 뒤 Ctrl+C 하면 <img> HTML과 이미지 주소를 클립보드에 넣는다
+ *     → 다른 HTML 에디터에 붙여넣으면 같은 이미지가, 이미지편집기에 붙여넣으면 그 원본 이미지가 열린다
  */
 import Image from '@tiptap/extension-image'
 import { mergeAttributes } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
+
+function escapeAttr(v: string): string {
+  return v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
 
 const ResizableInlineImage = Image.extend({
   inline: true,
@@ -297,6 +304,23 @@ const ResizableInlineImage = Image.extend({
       }
       document.addEventListener('pointerdown', onDocPointerDown)
 
+      // 이미지 클릭은 preventDefault로 ProseMirror 선택을 만들지 않으므로 기본 복사로는 이미지가 복사되지 않는다.
+      // 선택(파란 테두리) 상태에서 일어난 copy 이벤트를 직접 채운다. 글자를 드래그 선택한 경우엔 기본 복사에 맡긴다.
+      const onDocCopy = (e: ClipboardEvent) => {
+        if (!isSelected || !e.clipboardData) return
+        const sel = view.state.selection
+        const isThisNode = sel instanceof NodeSelection && sel.node === currentNode
+        if (!sel.empty && !isThisNode) return
+        const src: string = currentNode.attrs.src || ''
+        if (!src) return
+        const alt = currentNode.attrs.alt ? ` alt="${escapeAttr(currentNode.attrs.alt)}"` : ''
+        const width = currentNode.attrs.width ? ` width="${currentNode.attrs.width}"` : ''
+        e.clipboardData.setData('text/html', `<img src="${escapeAttr(src)}"${alt}${width}>`)
+        e.clipboardData.setData('text/plain', src)
+        e.preventDefault()
+      }
+      document.addEventListener('copy', onDocCopy)
+
       handle.addEventListener('mousedown', (e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -366,6 +390,7 @@ const ResizableInlineImage = Image.extend({
         },
         destroy() {
           document.removeEventListener('pointerdown', onDocPointerDown)
+          document.removeEventListener('copy', onDocCopy)
         },
         stopEvent(event) {
           return handle.contains(event.target as Node) || toolbar.contains(event.target as Node)

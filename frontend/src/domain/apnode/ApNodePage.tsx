@@ -835,6 +835,8 @@ export default function ApNodePage() {
         onOpenAView={handleView}
         onDownload={handleDownload}
         onOpenFolder={(n) => { closeQuickLook(); navigate(n.nodeType === 'L' && n.linkTargetId ? n.linkTargetId : n.id) }}
+        onRename={(n, name) => renameMutation.mutate({ id: n.id, name })}
+        isRenaming={renameMutation.isPending}
       />
 
       <ShortcutHelpDialog

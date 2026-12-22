@@ -16,4 +16,7 @@ public interface PostService {
     void remove(Long id);
     PageResponseDto<PostDto> getList(PostSearchDto searchDto);
     PageResponseDto<PostSearchResultDto> search(PostTotalSearchDto searchDto);
+
+    /** 최근 수정(없으면 작성)된 게시글 limit개. 전체 게시판 대상 */
+    List<PostSearchResultDto> getRecentPosts(int limit);
 }

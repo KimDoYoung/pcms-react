@@ -5,6 +5,7 @@ import kr.co.kalpa.pcms.domain.board.dto.PostSearchResultDto;
 import kr.co.kalpa.pcms.domain.board.dto.PostTotalSearchDto;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,5 +20,7 @@ public interface PostMapper {
     List<Post> selectPostList(PostSearchDto searchDto);
     int selectPostCount(PostSearchDto searchDto);
     List<PostSearchResultDto> searchPosts(PostTotalSearchDto searchDto);
+
+    List<PostSearchResultDto> selectRecentPosts(@Param("limit") int limit);
     int countSearchPosts(PostTotalSearchDto searchDto);
 }
